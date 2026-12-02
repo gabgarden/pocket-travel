@@ -20,7 +20,11 @@ export interface PayerShareItem {
   readonly participantId: string;
   readonly name: string;
   readonly amount: Money;
+  readonly completedAmount: Money;
+  readonly plannedAmount: Money;
   readonly percentage: number;
+  readonly completedPercentage: number;
+  readonly plannedPercentage: number;
 }
 
 export interface TripBudgetSnapshot {
@@ -65,7 +69,8 @@ export class BudgetSnapshotService {
     let sharedExpenseCount = 0;
     const categoryCents = new Map<ExpenseCategory, number>();
     const dayCents = new Map<IsoDate, number>();
-    const payerCents = new Map<string, number>();
+    const payerCompletedCents = new Map<string, number>();
+    const payerPlannedCents = new Map<string, number>();
 
     for (const cat of EXPENSE_CATEGORIES) {
       categoryCents.set(cat.id, 0);
@@ -83,15 +88,19 @@ export class BudgetSnapshotService {
       totalSpentCents += cents;
       if (expense.isPlanned()) {
         plannedCents += cents;
+        payerPlannedCents.set(
+          expense.paidByParticipantId,
+          (payerPlannedCents.get(expense.paidByParticipantId) ?? 0) + cents
+        );
       } else {
         completedCents += cents;
+        payerCompletedCents.set(
+          expense.paidByParticipantId,
+          (payerCompletedCents.get(expense.paidByParticipantId) ?? 0) + cents
+        );
       }
       categoryCents.set(expense.category, (categoryCents.get(expense.category) ?? 0) + cents);
       dayCents.set(expense.date, (dayCents.get(expense.date) ?? 0) + cents);
-      payerCents.set(
-        expense.paidByParticipantId,
-        (payerCents.get(expense.paidByParticipantId) ?? 0) + cents
-      );
     }
 
     const participant = participantId
@@ -163,13 +172,21 @@ export class BudgetSnapshotService {
     const averagePerParticipant = Money.fromCents(Math.round(totalSpentCents / participantCount));
     const payerBreakdown: PayerShareItem[] = trip.participants
       .map((p) => {
-        const paid = payerCents.get(p.id) ?? 0;
+        const comp = payerCompletedCents.get(p.id) ?? 0;
+        const plan = payerPlannedCents.get(p.id) ?? 0;
+        const paid = comp + plan;
         const pct = totalSpentCents > 0 ? Math.round((paid / totalSpentCents) * 1000) / 10 : 0;
+        const compPct = totalSpentCents > 0 ? Math.round((comp / totalSpentCents) * 1000) / 10 : 0;
+        const planPct = totalSpentCents > 0 ? Math.round((plan / totalSpentCents) * 1000) / 10 : 0;
         return {
           participantId: p.id,
           name: p.name,
           amount: Money.fromCents(paid),
+          completedAmount: Money.fromCents(comp),
+          plannedAmount: Money.fromCents(plan),
           percentage: pct,
+          completedPercentage: compPct,
+          plannedPercentage: planPct,
         };
       })
       .filter((item) => item.amount.isPositive())
