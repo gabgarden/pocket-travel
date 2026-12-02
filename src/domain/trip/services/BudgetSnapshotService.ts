@@ -30,6 +30,8 @@ export interface TripBudgetSnapshot {
   readonly completedTotal: Money;
   readonly remainingBudget: Money;
   readonly percentUsed: number;
+  readonly completedPercentUsed: number;
+  readonly plannedPercentUsed: number;
   readonly isOverBudget: boolean;
   readonly totalDays: number;
   readonly elapsedDays: number;
@@ -37,6 +39,7 @@ export interface TripBudgetSnapshot {
   readonly plannedDailyBudget: Money;
   readonly remainingDailyBudget: Money;
   readonly averageDailySpent: Money;
+  readonly dailyPaceDiff: Money;
   readonly sharedExpenseCount: number;
   readonly averagePerParticipant: Money;
   readonly payerBreakdown: readonly PayerShareItem[];
@@ -106,6 +109,18 @@ export class BudgetSnapshotService {
         : totalSpent.isPositive()
           ? 100
           : 0;
+    const completedPercentUsed =
+      totalBudget.cents > 0
+        ? Math.round((completedCents / totalBudget.cents) * 1000) / 10
+        : completedCents > 0
+          ? 100
+          : 0;
+    const plannedPercentUsed =
+      totalBudget.cents > 0
+        ? Math.round((plannedCents / totalBudget.cents) * 1000) / 10
+        : plannedCents > 0
+          ? 100
+          : 0;
 
     const totalDays = diffDaysInclusive(trip.startDate, trip.endDate);
     const elapsedDays = computeElapsedDays(trip.startDate, trip.endDate, asOfDate, totalDays);
@@ -120,6 +135,8 @@ export class BudgetSnapshotService {
       elapsedDays > 0
         ? Money.fromCents(Math.round(totalSpent.cents / elapsedDays))
         : Money.zero();
+    const dailyPaceDiff =
+      elapsedDays > 0 ? averageDailySpent.subtract(plannedDailyBudget) : Money.zero();
 
     const byCategory: CategoryBreakdownItem[] = EXPENSE_CATEGORIES.map((meta) => {
       const cents = categoryCents.get(meta.id) ?? 0;
@@ -165,6 +182,8 @@ export class BudgetSnapshotService {
       completedTotal: Money.fromCents(completedCents),
       remainingBudget,
       percentUsed,
+      completedPercentUsed,
+      plannedPercentUsed,
       isOverBudget,
       totalDays,
       elapsedDays,
@@ -172,6 +191,7 @@ export class BudgetSnapshotService {
       plannedDailyBudget,
       remainingDailyBudget,
       averageDailySpent,
+      dailyPaceDiff,
       sharedExpenseCount,
       averagePerParticipant,
       payerBreakdown,

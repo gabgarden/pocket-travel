@@ -283,18 +283,13 @@ export function TripDashboardPage({
           )}
 
           {viewScope === 'me' ? (
-            <AppCard>
+            <AppCard className="space-y-3">
               <div className="flex items-baseline justify-between">
                 <div>
                   <span className="text-xs text-zinc-500 dark:text-zinc-400">Meu Total</span>
                   <p className="text-2xl font-extrabold text-zinc-950 dark:text-zinc-50">
                     {snapshot.totalSpent.formatBrl()}
                   </p>
-                  {snapshot.plannedTotal.isPositive() && (
-                    <p className="mt-0.5 text-[11px] font-medium text-pink-500">
-                      Inclui {snapshot.plannedTotal.formatBrl()} previstos
-                    </p>
-                  )}
                 </div>
                 <div className="text-right">
                   <span className="text-xs text-zinc-500 dark:text-zinc-400">Limite</span>
@@ -304,16 +299,42 @@ export function TripDashboardPage({
                 </div>
               </div>
 
-              <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-                <div
-                  className={`h-full rounded-full transition-all ${
-                    snapshot.isOverBudget ? 'bg-rose-600' : 'bg-pink-500'
-                  }`}
-                  style={{ width: `${Math.min(100, snapshot.percentUsed)}%` }}
-                />
+              <div className="space-y-1.5">
+                <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                  <div
+                    className={`h-full transition-all ${
+                      snapshot.isOverBudget ? 'bg-rose-600' : 'bg-pink-500'
+                    }`}
+                    style={{ width: `${Math.min(100, snapshot.completedPercentUsed)}%` }}
+                  />
+                  {snapshot.plannedPercentUsed > 0 && (
+                    <div
+                      className="h-full bg-pink-300 transition-all dark:bg-pink-500/40"
+                      style={{
+                        width: `${Math.min(
+                          Math.max(0, 100 - Math.min(100, snapshot.completedPercentUsed)),
+                          snapshot.plannedPercentUsed
+                        )}%`,
+                      }}
+                    />
+                  )}
+                </div>
+
+                {snapshot.plannedTotal.isPositive() && (
+                  <div className="flex items-center gap-3 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="h-2 w-2 rounded-full bg-pink-500" />
+                      Pago: {snapshot.completedTotal.formatBrl()}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="h-2 w-2 rounded-full bg-pink-300 dark:bg-pink-500/40" />
+                      Previsto: {snapshot.plannedTotal.formatBrl()}
+                    </span>
+                  </div>
+                )}
               </div>
 
-              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-zinc-100 pt-3 text-center dark:border-zinc-800">
+              <div className="grid grid-cols-3 gap-2 border-t border-zinc-100 pt-3 text-center dark:border-zinc-800">
                 <div>
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                     {snapshot.isOverBudget ? 'Excedido' : 'Restante'}
@@ -333,12 +354,46 @@ export function TripDashboardPage({
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Média / Dia</p>
-                  <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                    {snapshot.averageDailySpent.formatBrl()}
-                  </p>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Ritmo</p>
+                  {snapshot.elapsedDays === 0 ? (
+                    <p className="text-xs font-bold text-zinc-500">—</p>
+                  ) : snapshot.dailyPaceDiff.isPositive() ? (
+                    <p className="text-xs font-bold text-rose-500">
+                      +{snapshot.dailyPaceDiff.formatBrl()}/d
+                    </p>
+                  ) : (
+                    <p className="text-xs font-bold text-pink-500">Dentro da meta</p>
+                  )}
                 </div>
               </div>
+
+              {(() => {
+                const myBalance = session?.participantId
+                  ? settlements.balances.find((b) => b.participantId === session.participantId)
+                  : undefined;
+                if (!myBalance || myBalance.netBalance.isZero()) return null;
+                const toReceive = myBalance.netBalance.isPositive();
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setTab('divisao')}
+                    className={`flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-xs font-semibold transition ${
+                      toReceive
+                        ? 'bg-pink-500/10 text-pink-600 hover:bg-pink-500/15 dark:text-pink-300'
+                        : 'bg-rose-500/10 text-rose-600 hover:bg-rose-500/15 dark:text-rose-300'
+                    }`}
+                  >
+                    <span>
+                      {toReceive
+                        ? `A receber do grupo: ${myBalance.netBalance.formatBrl()}`
+                        : `A pagar ao grupo: ${myBalance.netBalance.abs().formatBrl()}`}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      Divisão <ArrowRight className="h-3.5 w-3.5" />
+                    </span>
+                  </button>
+                );
+              })()}
             </AppCard>
           ) : (
             <AppCard className="space-y-3.5">

@@ -117,6 +117,8 @@ describe('BudgetSnapshotService', () => {
     expect(snapshot.totalSpent.brl).toBe(350);
     expect(snapshot.completedTotal.brl).toBe(150);
     expect(snapshot.plannedTotal.brl).toBe(200);
+    expect(snapshot.completedPercentUsed).toBe(15);
+    expect(snapshot.plannedPercentUsed).toBe(20);
   });
 
   it('shouldExcludeSoloSelfPaidExpenses_WhenSharedOnlyIsTrue', () => {
