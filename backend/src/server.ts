@@ -5,7 +5,7 @@ import { openSqliteDatabase } from './infra/sqlite/SqliteDatabase.js';
 import { SqliteTripRepository } from './infra/sqlite/SqliteTripRepository.js';
 
 const PORT = Number(process.env.PORT ?? 3000);
-const DB_PATH = process.env.DB_PATH ?? './data/travelspend.db';
+const DB_PATH = process.env.DB_PATH ?? './data/pocket-travel.db';
 const APP_SECRET = process.env.APP_SECRET ?? 'dev-secret-change-in-production';
 
 const db = openSqliteDatabase(DB_PATH);
@@ -26,7 +26,7 @@ function requireUser(req: Request): UserClaims {
 }
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'travelspend-api' });
+  res.json({ ok: true, service: 'pocket-travel-api' });
 });
 
 app.post('/api/auth/register', (req, res, next) => {
@@ -123,5 +123,5 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`TravelSpend API listening on port ${PORT}`);
+  console.log(`Pocket Travel API listening on port ${PORT}`);
 });

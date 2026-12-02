@@ -1,6 +1,6 @@
 import { openDB, IDBPDatabase } from 'idb';
 
-export const DB_NAME = 'travelspend-free-db';
+export const DB_NAME = 'pocket-travel-db';
 export const DB_VERSION = 3;
 export const STORE_TRIPS = 'trips';
 export const STORE_SESSIONS = 'sessions';

@@ -27,7 +27,7 @@ export class BackupTripsUseCase {
     };
 
     return {
-      filename: `travelspend-backup-${this.clock.today()}.json`,
+      filename: `pocket-travel-backup-${this.clock.today()}.json`,
       content: JSON.stringify(payload, null, 2),
     };
   }

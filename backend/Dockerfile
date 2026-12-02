@@ -15,7 +15,7 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 ENV PORT=3000
-ENV DB_PATH=/data/travelspend.db
+ENV DB_PATH=/data/pocket-travel.db
 
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && mkdir -p /data && chown -R node:node /app /data
