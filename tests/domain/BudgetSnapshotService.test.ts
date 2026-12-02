@@ -118,4 +118,12 @@ describe('BudgetSnapshotService', () => {
     expect(snapshot.completedTotal.brl).toBe(150);
     expect(snapshot.plannedTotal.brl).toBe(200);
   });
+
+  it('shouldExcludeSoloSelfPaidExpenses_WhenSharedOnlyIsTrue', () => {
+    const trip = makeTrip();
+
+    // e1 (Almoço R$ 100) is solo paid by p1 for p1; e2 (Uber R$ 50) is shared p1+p2
+    const groupSnapshot = BudgetSnapshotService.compute(trip, '2026-08-02', undefined, true);
+    expect(groupSnapshot.totalSpent.brl).toBe(50);
+  });
 });

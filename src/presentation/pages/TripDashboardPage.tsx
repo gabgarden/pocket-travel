@@ -119,7 +119,10 @@ export function TripDashboardPage({
 
   const visibleExpenses = [...trip.activeExpenses]
     .filter((e) => {
-      if (viewScope === 'all' || !session?.participantId) return true;
+      if (viewScope === 'all') {
+        return e.isSharedWithGroup();
+      }
+      if (!session?.participantId) return true;
       return (
         e.paidByParticipantId === session.participantId ||
         e.splits.some((s) => s.participantId === session.participantId)

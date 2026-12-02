@@ -166,6 +166,18 @@ export class Expense {
     return this._status === 'planned';
   }
 
+  /**
+   * Returns true when the expense involves at least 2 participants
+   * (either split among 2+ people, or paid by one person for someone else).
+   */
+  isSharedWithGroup(): boolean {
+    if (this._splits.length >= 2) return true;
+    return (
+      this._splits.length === 1 &&
+      this._splits[0]!.participantId !== this._paidByParticipantId
+    );
+  }
+
   get updatedAt(): string {
     return this._updatedAt;
   }

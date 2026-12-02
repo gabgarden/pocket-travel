@@ -40,7 +40,12 @@ export interface TripBudgetSnapshot {
  * When `participantId` is provided, computes that participant's individual budget and share.
  */
 export class BudgetSnapshotService {
-  static compute(trip: Trip, asOfDate: IsoDate, participantId?: string): TripBudgetSnapshot {
+  static compute(
+    trip: Trip,
+    asOfDate: IsoDate,
+    participantId?: string,
+    sharedOnly = false
+  ): TripBudgetSnapshot {
     let totalSpentCents = 0;
     let plannedCents = 0;
     let completedCents = 0;
@@ -52,6 +57,7 @@ export class BudgetSnapshotService {
     }
 
     for (const expense of trip.activeExpenses) {
+      if (sharedOnly && !expense.isSharedWithGroup()) continue;
       const relevantMoney = participantId
         ? expense.getShareForParticipant(participantId)
         : expense.amount;

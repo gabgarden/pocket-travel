@@ -300,7 +300,7 @@ export class GetTripDashboardUseCase {
       throw new NotFoundError('Viagem não encontrada.');
     }
     const today = this.clock.today();
-    const groupSnapshot = BudgetSnapshotService.compute(trip, today);
+    const groupSnapshot = BudgetSnapshotService.compute(trip, today, undefined, true);
     const snapshot = participantId
       ? BudgetSnapshotService.compute(trip, today, participantId)
       : groupSnapshot;
