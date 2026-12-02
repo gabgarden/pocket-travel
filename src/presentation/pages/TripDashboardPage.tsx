@@ -1,0 +1,652 @@
+import React, { useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  CloudUpload,
+  Copy,
+  Download,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+  UserPlus,
+  WifiOff,
+} from 'lucide-react';
+import { Expense } from '../../domain/trip/Expense.ts';
+import { CategoryBadge } from '../components/trip/CategoryBadge.tsx';
+import { ExpenseFormModal } from '../components/trip/ExpenseFormModal.tsx';
+import { AppButton, AppCard, AppInput, InlineAlert } from '../components/ui/Primitives.tsx';
+import { useTripDashboard } from '../hooks/useTripDashboard.ts';
+
+type Tab = 'gastos' | 'divisao' | 'config';
+
+function formatBrDate(iso: string): string {
+  const [, m, d] = iso.split('-');
+  return `${d}/${m}`;
+}
+
+export function TripDashboardPage({
+  tripId,
+  onBack,
+}: {
+  tripId: string;
+  onBack: () => void;
+}) {
+  const {
+    data,
+    session,
+    viewScope,
+    setViewScope,
+    loading,
+    syncing,
+    isOnline,
+    error,
+    notice,
+    syncNow,
+    addExpense,
+    updateExpense,
+    deleteExpense,
+    updateTrip,
+    updateMyBudget,
+    addParticipant,
+    publishTripToCloud,
+    exportCsv,
+    clearFeedback,
+  } = useTripDashboard(tripId);
+
+  const [tab, setTab] = useState<Tab>('gastos');
+  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const [newPersonName, setNewPersonName] = useState('');
+  const [publishPin, setPublishPin] = useState('');
+
+  // Edit trip & personal budget state
+  const [editName, setEditName] = useState('');
+  const [editStart, setEditStart] = useState('');
+  const [editEnd, setEditEnd] = useState('');
+  const [editBudget, setEditBudget] = useState('');
+  const [myBudgetInput, setMyBudgetInput] = useState('');
+  const [editInitializedFor, setEditInitializedFor] = useState<string | null>(null);
+
+  if (data && editInitializedFor !== `${data.trip.id}-${data.trip.version}-${session?.participantId ?? ''}`) {
+    setEditName(data.trip.name);
+    setEditStart(data.trip.startDate);
+    setEditEnd(data.trip.endDate);
+    setEditBudget(data.trip.totalBudget.brl.toFixed(2));
+    const me = data.trip.participants.find((p) => p.id === session?.participantId);
+    setMyBudgetInput((me?.personalBudget.brl ?? data.trip.totalBudget.brl).toFixed(2));
+    setEditInitializedFor(`${data.trip.id}-${data.trip.version}-${session?.participantId ?? ''}`);
+  }
+
+  if (loading && !data) {
+    return (
+      <div className="mx-auto flex min-h-dvh max-w-lg items-center justify-center px-4">
+        <p className="text-sm text-slate-400">Carregando viagem...</p>
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="mx-auto max-w-lg px-4 pt-safe">
+        <AppButton variant="ghost" onClick={onBack}>
+          <ArrowLeft className="h-4 w-4" /> Voltar
+        </AppButton>
+        <p className="mt-6 text-center text-sm text-rose-300">Viagem não encontrada.</p>
+      </div>
+    );
+  }
+
+  const { trip, snapshot, settlements } = data;
+  const participantMap = new Map(trip.participants.map((p) => [p.id, p.name]));
+  const activeProfileName = session?.participantId
+    ? participantMap.get(session.participantId)
+    : undefined;
+
+  const visibleExpenses = [...trip.activeExpenses]
+    .filter((e) => {
+      if (viewScope === 'all' || !session?.participantId) return true;
+      return (
+        e.paidByParticipantId === session.participantId ||
+        e.splits.some((s) => s.participantId === session.participantId)
+      );
+    })
+    .sort((a, b) => (a.date < b.date ? 1 : -1));
+
+  const handleSaveExpense = async (payload: {
+    expenseId?: string;
+    description: string;
+    amountBrl: number;
+    category: Expense['category'];
+    date: string;
+    paidByParticipantId: string;
+    splitMode: 'equal' | 'exact';
+    splitParticipantIds?: string[];
+    note?: string;
+  }) => {
+    if (payload.expenseId) {
+      return updateExpense({ ...payload, expenseId: payload.expenseId });
+    }
+    return addExpense(payload);
+  };
+
+  const handleAddPerson = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPersonName.trim()) return;
+    const ok = await addParticipant(newPersonName);
+    if (ok) setNewPersonName('');
+  };
+
+  const handleUpdateTrip = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await updateTrip({
+      name: editName,
+      startDate: editStart,
+      endDate: editEnd,
+      totalBudgetBrl: Number(editBudget.replace(',', '.')) || 0,
+    });
+  };
+
+  const handleUpdateMyBudget = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await updateMyBudget(Number(myBudgetInput.replace(',', '.')) || 0);
+  };
+
+  const handlePublish = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (publishPin.length !== 4) return;
+    const ok = await publishTripToCloud(publishPin);
+    if (ok) setPublishPin('');
+  };
+
+  const copyInviteCode = () => {
+    void navigator.clipboard?.writeText(trip.inviteCode);
+  };
+
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-lg flex-col px-4 pt-safe pb-24">
+      <header className="mb-3 flex items-center justify-between pt-2">
+        <button
+          onClick={onBack}
+          className="inline-flex items-center gap-1.5 rounded-2xl bg-slate-900 px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Viagens
+        </button>
+
+        <div className="min-w-0 px-2 text-center">
+          <h1 className="truncate text-base font-bold text-slate-100">{trip.name}</h1>
+          <button
+            onClick={copyInviteCode}
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400"
+            title="Copiar código de convite"
+          >
+            <span>Código: {trip.inviteCode}</span>
+            <Copy className="h-3 w-3" />
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {session?.token && (
+            <button
+              onClick={syncNow}
+              disabled={syncing || !isOnline}
+              className="rounded-2xl bg-slate-900 p-2.5 text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+              title={isOnline ? 'Sincronizar agora' : 'Offline'}
+              aria-label="Sincronizar"
+            >
+              {isOnline ? (
+                <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin text-emerald-400' : ''}`} />
+              ) : (
+                <WifiOff className="h-4 w-4 text-amber-400" />
+              )}
+            </button>
+          )}
+          <button
+            onClick={exportCsv}
+            className="rounded-2xl bg-slate-900 p-2.5 text-slate-300 hover:bg-slate-800"
+            title="Exportar CSV"
+            aria-label="Exportar CSV"
+          >
+            <Download className="h-4 w-4" />
+          </button>
+        </div>
+      </header>
+
+      <div className="space-y-2.5">
+        {error && <InlineAlert type="error" message={error} onClose={clearFeedback} />}
+        {notice && <InlineAlert type="success" message={notice} onClose={clearFeedback} />}
+      </div>
+
+      {/* Tabs */}
+      <div className="my-3 grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-900 p-1">
+        {(
+          [
+            { id: 'gastos', label: 'Resumo' },
+            { id: 'divisao', label: 'Divisão' },
+            { id: 'config', label: 'Ajustes' },
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.id}
+            onClick={() => setTab(item.id)}
+            className={`rounded-xl py-2 text-xs font-semibold transition ${
+              tab === item.id
+                ? 'bg-emerald-500 text-slate-950'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'gastos' && (
+        <div className="space-y-4">
+          {session?.participantId && (
+            <div className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/70 px-3 py-2 text-xs">
+              <span className="text-slate-400">
+                Perfil: <strong className="text-slate-100">{activeProfileName ?? 'Eu'}</strong>
+              </span>
+              <div className="flex gap-1 rounded-xl bg-slate-950 p-0.5">
+                <button
+                  onClick={() => setViewScope('me')}
+                  className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                    viewScope === 'me'
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'text-slate-400'
+                  }`}
+                >
+                  Meu Orçamento
+                </button>
+                <button
+                  onClick={() => setViewScope('all')}
+                  className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                    viewScope === 'all'
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'text-slate-400'
+                  }`}
+                >
+                  Grupo Todo
+                </button>
+              </div>
+            </div>
+          )}
+
+          <AppCard>
+            <div className="flex items-baseline justify-between">
+              <div>
+                <span className="text-xs text-slate-400">
+                  {viewScope === 'me' && activeProfileName
+                    ? `Gasto de ${activeProfileName}`
+                    : 'Total Gasto (Grupo)'}
+                </span>
+                <p className="text-2xl font-extrabold text-slate-100">
+                  {snapshot.totalSpent.formatBrl()}
+                </p>
+              </div>
+              <div className="text-right">
+                <span className="text-xs text-slate-400">
+                  {viewScope === 'me' ? 'Meu Limite' : 'Orçamento'}
+                </span>
+                <p className="text-sm font-semibold text-slate-300">
+                  {snapshot.totalBudget.formatBrl()}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  snapshot.isOverBudget ? 'bg-rose-500' : 'bg-emerald-500'
+                }`}
+                style={{ width: `${Math.min(100, snapshot.percentUsed)}%` }}
+              />
+            </div>
+
+            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-800 pt-3 text-center">
+              <div>
+                <p className="text-[11px] text-slate-400">
+                  {snapshot.isOverBudget ? 'Excedido' : 'Restante'}
+                </p>
+                <p
+                  className={`text-xs font-bold ${
+                    snapshot.isOverBudget ? 'text-rose-400' : 'text-emerald-400'
+                  }`}
+                >
+                  {snapshot.remainingBudget.abs().formatBrl()}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-slate-400">Diário Restante</p>
+                <p className="text-xs font-bold text-slate-100">
+                  {snapshot.remainingDailyBudget.formatBrl()}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-slate-400">Média / Dia</p>
+                <p className="text-xs font-bold text-slate-100">
+                  {snapshot.averageDailySpent.formatBrl()}
+                </p>
+              </div>
+            </div>
+          </AppCard>
+
+          {snapshot.byCategory.length > 0 && (
+            <AppCard>
+              <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Gastos por Categoria
+              </h2>
+              <div className="space-y-2.5">
+                {snapshot.byCategory.map((item) => (
+                  <div key={item.category} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-slate-200">{item.label}</span>
+                      <span className="text-slate-300">
+                        {item.amount.formatBrl()} ({item.percentage}%)
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${item.percentage}%`,
+                          backgroundColor: item.color,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </AppCard>
+          )}
+
+          <div className="space-y-2.5">
+            <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Lançamentos ({visibleExpenses.length})
+            </h2>
+            {visibleExpenses.length === 0 ? (
+              <AppCard className="py-8 text-center text-sm text-slate-400">
+                Nenhum gasto lançado ainda. Toque em <strong>+ Novo Gasto</strong> abaixo.
+              </AppCard>
+            ) : (
+              visibleExpenses.map((expense) => {
+                const myShare = session?.participantId
+                  ? expense.getShareForParticipant(session.participantId)
+                  : null;
+                return (
+                  <AppCard key={expense.id} className="p-3.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center gap-2">
+                          <CategoryBadge category={expense.category} />
+                          <span className="text-xs text-slate-500">
+                            {formatBrDate(expense.date)}
+                          </span>
+                        </div>
+                        <p className="truncate text-sm font-semibold text-slate-100">
+                          {expense.description}
+                        </p>
+                        <p className="text-xs text-slate-400">
+                          Pago por {participantMap.get(expense.paidByParticipantId) ?? '—'}
+                          {expense.splits.length > 1 && myShare && myShare.isPositive()
+                            ? ` • Sua parte: ${myShare.formatBrl()}`
+                            : ''}
+                          {expense.note ? ` • ${expense.note}` : ''}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-col items-end gap-2">
+                        <span className="text-sm font-bold text-slate-100">
+                          {expense.amount.formatBrl()}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => {
+                              setEditingExpense(expense);
+                              setExpenseModalOpen(true);
+                            }}
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+                            aria-label="Editar gasto"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (window.confirm(`Remover "${expense.description}"?`)) {
+                                void deleteExpense(expense.id);
+                              }
+                            }}
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-rose-400"
+                            aria-label="Remover gasto"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </AppCard>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'divisao' && (
+        <div className="space-y-4">
+          <AppCard>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Quem deve a quem
+            </h2>
+            {settlements.transfers.length === 0 ? (
+              <div className="flex items-center gap-2 py-4 text-sm text-emerald-400">
+                <CheckCircle2 className="h-5 w-5" />
+                Tudo acertado! Nenhuma pendência no grupo.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {settlements.transfers.map((t, idx) => (
+                  <div
+                    key={`${t.fromParticipantId}-${t.toParticipantId}-${idx}`}
+                    className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-950 px-3.5 py-3 text-sm"
+                  >
+                    <div className="flex items-center gap-2 font-medium text-slate-200">
+                      <span>{t.fromName}</span>
+                      <ArrowRight className="h-4 w-4 text-emerald-400" />
+                      <span>{t.toName}</span>
+                    </div>
+                    <span className="font-bold text-emerald-400">{t.amount.formatBrl()}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </AppCard>
+
+          <AppCard>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Saldo por Participante
+            </h2>
+            <div className="space-y-2.5">
+              {settlements.balances.map((b) => (
+                <div
+                  key={b.participantId}
+                  className="flex items-center justify-between border-b border-slate-800/70 pb-2 last:border-0 last:pb-0"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-slate-100">{b.name}</p>
+                    <p className="text-xs text-slate-400">
+                      Pagou {b.totalPaid.formatBrl()} • Consumiu {b.totalOwed.formatBrl()}
+                    </p>
+                  </div>
+                  <span
+                    className={`text-sm font-bold ${
+                      b.netBalance.isPositive()
+                        ? 'text-emerald-400'
+                        : b.netBalance.isNegative()
+                          ? 'text-rose-400'
+                          : 'text-slate-400'
+                    }`}
+                  >
+                    {b.netBalance.isPositive() ? '+' : ''}
+                    {b.netBalance.formatBrl()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </AppCard>
+        </div>
+      )}
+
+      {tab === 'config' && (
+        <div className="space-y-4">
+          {!session?.token && (
+            <AppCard className="border-emerald-500/30">
+              <h2 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-400">
+                Compartilhar na Nuvem
+              </h2>
+              <p className="mb-3 text-xs text-slate-400">
+                Esta viagem ainda está só no seu aparelho. Defina seu PIN de 4 dígitos para publicar
+                e gerar o código para seus amigos.
+              </p>
+              <form onSubmit={handlePublish} className="flex gap-2">
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  placeholder="PIN (4 dígitos)"
+                  value={publishPin}
+                  onChange={(e) => setPublishPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  className="flex-1 rounded-2xl border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-sm text-slate-100 focus:border-emerald-500 focus:outline-none"
+                  required
+                />
+                <AppButton type="submit" disabled={publishPin.length !== 4}>
+                  <CloudUpload className="h-4 w-4" />
+                  Publicar
+                </AppButton>
+              </form>
+            </AppCard>
+          )}
+
+          {session?.participantId && (
+            <AppCard>
+              <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Meu Orçamento Individual ({activeProfileName ?? 'Eu'})
+              </h2>
+              <form onSubmit={handleUpdateMyBudget} className="flex gap-2">
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  value={myBudgetInput}
+                  onChange={(e) => setMyBudgetInput(e.target.value)}
+                  className="flex-1 rounded-2xl border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-sm text-slate-100 focus:border-emerald-500 focus:outline-none"
+                  required
+                />
+                <AppButton type="submit">Salvar</AppButton>
+              </form>
+            </AppCard>
+          )}
+
+          <AppCard>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Exportar Planilha (Excel)
+            </h2>
+            <AppButton variant="secondary" fullWidth onClick={exportCsv}>
+              <Download className="h-4 w-4" />
+              Baixar CSV desta Viagem
+            </AppButton>
+          </AppCard>
+
+          <AppCard>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Adicionar Participante
+            </h2>
+            <form onSubmit={handleAddPerson} className="flex gap-2">
+              <input
+                type="text"
+                placeholder="Nome da pessoa..."
+                value={newPersonName}
+                onChange={(e) => setNewPersonName(e.target.value)}
+                className="flex-1 rounded-2xl border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
+              />
+              <AppButton type="submit">
+                <UserPlus className="h-4 w-4" />
+              </AppButton>
+            </form>
+          </AppCard>
+
+          <AppCard>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Editar Viagem
+            </h2>
+            <form onSubmit={handleUpdateTrip} className="space-y-3">
+              <AppInput
+                label="Nome"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                required
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <AppInput
+                  label="Início"
+                  type="date"
+                  value={editStart}
+                  onChange={(e) => setEditStart(e.target.value)}
+                  required
+                />
+                <AppInput
+                  label="Fim"
+                  type="date"
+                  value={editEnd}
+                  onChange={(e) => setEditEnd(e.target.value)}
+                  required
+                />
+              </div>
+              <AppInput
+                label="Orçamento Geral (R$)"
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                value={editBudget}
+                onChange={(e) => setEditBudget(e.target.value)}
+                required
+              />
+              <AppButton type="submit" fullWidth>
+                Salvar Alterações
+              </AppButton>
+            </form>
+          </AppCard>
+        </div>
+      )}
+
+      {/* Floating Action Button */}
+      <div className="fixed right-0 bottom-0 left-0 z-30 mx-auto max-w-lg px-4 pb-safe pointer-events-none">
+        <div className="flex justify-end pb-2">
+          <button
+            onClick={() => {
+              setEditingExpense(null);
+              setExpenseModalOpen(true);
+            }}
+            className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-emerald-500 px-5 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-950/50 transition active:scale-95 hover:bg-emerald-400"
+          >
+            <Plus className="h-5 w-5" />
+            Novo Gasto
+          </button>
+        </div>
+      </div>
+
+      <ExpenseFormModal
+        open={expenseModalOpen}
+        participants={trip.participants}
+        initialExpense={editingExpense}
+        onClose={() => {
+          setExpenseModalOpen(false);
+          setEditingExpense(null);
+        }}
+        onSubmit={handleSaveExpense}
+      />
+    </div>
+  );
+}

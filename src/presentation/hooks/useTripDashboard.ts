@@ -1,0 +1,281 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  AddExpenseInput,
+  TripDashboardOutput,
+  UpdateExpenseInput,
+  UpdateTripInput,
+} from '../../application/trip/TripUseCases.ts';
+import { sessionStore, syncManager, useCases } from '../../infra/container.ts';
+import { TripSession } from '../../infra/persistence/SessionStore.ts';
+import { downloadTextFile } from '../utils/download.ts';
+
+export type ViewScope = 'me' | 'all';
+
+export function useTripDashboard(tripId: string) {
+  const [data, setData] = useState<TripDashboardOutput | null>(null);
+  const [session, setSession] = useState<TripSession | null>(null);
+  const [viewScope, setViewScope] = useState<ViewScope>('me');
+  const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const refresh = useCallback(
+    async (scopeOverride?: ViewScope) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const activeSession = await sessionStore.get(tripId);
+        setSession(activeSession);
+        const activeScope = scopeOverride ?? viewScope;
+        const participantId =
+          activeScope === 'me' ? activeSession?.participantId : undefined;
+        const dashboard = await useCases.getTripDashboard.execute(tripId, participantId);
+        setData(dashboard);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao carregar viagem.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [tripId, viewScope]
+  );
+
+  const syncNow = useCallback(async () => {
+    if (!navigator.onLine) {
+      setNotice('Você está offline. As alterações serão sincronizadas ao conectar.');
+      return;
+    }
+    setSyncing(true);
+    setError(null);
+    try {
+      const updated = await syncManager.syncTrip(tripId);
+      setSession(updated);
+      await refresh();
+      if (updated?.token) {
+        setNotice('Sincronizado com a nuvem!');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha ao sincronizar.');
+    } finally {
+      setSyncing(false);
+    }
+  }, [tripId, refresh]);
+
+  useEffect(() => {
+    void refresh();
+    const onOnline = () => {
+      setIsOnline(true);
+      void syncNow();
+    };
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [refresh, syncNow]);
+
+  const markDirtyAndTrySync = useCallback(async () => {
+    await sessionStore.markDirty(tripId);
+    if (navigator.onLine) {
+      try {
+        await syncManager.syncTrip(tripId);
+      } catch {
+        // Remains dirty for next retry
+      }
+    }
+    await refresh();
+  }, [tripId, refresh]);
+
+  const addExpense = useCallback(
+    async (input: Omit<AddExpenseInput, 'tripId' | 'expectedVersion'>): Promise<boolean> => {
+      if (!data) return false;
+      setError(null);
+      try {
+        await useCases.addExpense.execute({
+          ...input,
+          createdByParticipantId: session?.participantId ?? input.paidByParticipantId,
+          tripId: data.trip.id,
+          expectedVersion: data.trip.version,
+        });
+        await markDirtyAndTrySync();
+        return true;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao adicionar gasto.');
+        return false;
+      }
+    },
+    [data, session, markDirtyAndTrySync]
+  );
+
+  const updateExpense = useCallback(
+    async (
+      input: Omit<UpdateExpenseInput, 'tripId' | 'expectedVersion'>
+    ): Promise<boolean> => {
+      if (!data) return false;
+      setError(null);
+      try {
+        await useCases.updateExpense.execute({
+          ...input,
+          createdByParticipantId: session?.participantId ?? input.paidByParticipantId,
+          tripId: data.trip.id,
+          expectedVersion: data.trip.version,
+        });
+        await markDirtyAndTrySync();
+        return true;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao atualizar gasto.');
+        return false;
+      }
+    },
+    [data, session, markDirtyAndTrySync]
+  );
+
+  const deleteExpense = useCallback(
+    async (expenseId: string): Promise<boolean> => {
+      if (!data) return false;
+      setError(null);
+      try {
+        await useCases.deleteExpense.execute({
+          tripId: data.trip.id,
+          expenseId,
+          expectedVersion: data.trip.version,
+        });
+        await markDirtyAndTrySync();
+        return true;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao remover gasto.');
+        return false;
+      }
+    },
+    [data, markDirtyAndTrySync]
+  );
+
+  const updateTrip = useCallback(
+    async (input: Omit<UpdateTripInput, 'tripId' | 'expectedVersion'>): Promise<boolean> => {
+      if (!data) return false;
+      setError(null);
+      try {
+        await useCases.updateTrip.execute({
+          ...input,
+          tripId: data.trip.id,
+          expectedVersion: data.trip.version,
+        });
+        await markDirtyAndTrySync();
+        setNotice('Dados da viagem atualizados.');
+        return true;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao atualizar viagem.');
+        return false;
+      }
+    },
+    [data, markDirtyAndTrySync]
+  );
+
+  const updateMyBudget = useCallback(
+    async (personalBudgetBrl: number): Promise<boolean> => {
+      if (!data || !session?.participantId) return false;
+      setError(null);
+      try {
+        await useCases.updateParticipantBudget.execute({
+          tripId: data.trip.id,
+          expectedVersion: data.trip.version,
+          participantId: session.participantId,
+          personalBudgetBrl,
+        });
+        await markDirtyAndTrySync();
+        setNotice('Seu orçamento individual foi atualizado.');
+        return true;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao atualizar orçamento.');
+        return false;
+      }
+    },
+    [data, session, markDirtyAndTrySync]
+  );
+
+  const addParticipant = useCallback(
+    async (name: string): Promise<boolean> => {
+      if (!data) return false;
+      setError(null);
+      try {
+        await useCases.addParticipant.execute({
+          tripId: data.trip.id,
+          expectedVersion: data.trip.version,
+          name,
+        });
+        await markDirtyAndTrySync();
+        setNotice(`Participante "${name.trim()}" adicionado.`);
+        return true;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao adicionar participante.');
+        return false;
+      }
+    },
+    [data, markDirtyAndTrySync]
+  );
+
+  const publishTripToCloud = useCallback(
+    async (pin: string): Promise<boolean> => {
+      if (!data) return false;
+      const creatorId = session?.participantId ?? data.trip.participants[0]!.id;
+      setError(null);
+      try {
+        const createdSession = await syncManager.publishTrip(data.trip.id, creatorId, pin);
+        setSession(createdSession);
+        await refresh();
+        setNotice(`Publicado na nuvem! Código de convite: ${data.trip.inviteCode}`);
+        return true;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao publicar viagem.');
+        return false;
+      }
+    },
+    [data, session, refresh]
+  );
+
+  const exportCsv = useCallback(async () => {
+    if (!data) return;
+    setError(null);
+    try {
+      const { filename, content } = await useCases.exportTripCsv.execute(data.trip.id);
+      downloadTextFile(filename, content, 'text/csv;charset=utf-8');
+      setNotice('Planilha CSV exportada com sucesso.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao exportar CSV.');
+    }
+  }, [data]);
+
+  const clearFeedback = useCallback(() => {
+    setError(null);
+    setNotice(null);
+  }, []);
+
+  return {
+    data,
+    session,
+    viewScope,
+    setViewScope,
+    loading,
+    syncing,
+    isOnline,
+    error,
+    notice,
+    refresh,
+    syncNow,
+    addExpense,
+    updateExpense,
+    deleteExpense,
+    updateTrip,
+    updateMyBudget,
+    addParticipant,
+    publishTripToCloud,
+    exportCsv,
+    clearFeedback,
+  };
+}
