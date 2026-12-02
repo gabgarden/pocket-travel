@@ -315,15 +315,18 @@ export class ListTripsUseCase {
     private readonly clock: Clock
   ) {}
 
-  async execute(): Promise<Array<{ trip: Trip; snapshot: TripBudgetSnapshot }>> {
+  async execute(userId?: string): Promise<Array<{ trip: Trip; snapshot: TripBudgetSnapshot }>> {
     const trips = await this.repo.findAll();
     const today = this.clock.today();
     return trips
       .sort((a, b) => (a.startDate < b.startDate ? 1 : -1))
-      .map((trip) => ({
-        trip,
-        snapshot: BudgetSnapshotService.compute(trip, today),
-      }));
+      .map((trip) => {
+        const myParticipant = userId ? trip.findParticipantByUserId(userId) : undefined;
+        return {
+          trip,
+          snapshot: BudgetSnapshotService.compute(trip, today, myParticipant?.id),
+        };
+      });
   }
 }
 

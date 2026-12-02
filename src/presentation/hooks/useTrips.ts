@@ -26,7 +26,8 @@ export function useTrips() {
       if (syncFromCloud && navigator.onLine) {
         await syncManager.syncAllPending();
       }
-      const list = await useCases.listTrips.execute();
+      const auth = await authStore.get();
+      const list = await useCases.listTrips.execute(auth?.user.id);
       setTrips(list);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar viagens.');

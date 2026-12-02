@@ -75,7 +75,6 @@ export function TripDashboardPage({
   const [editName, setEditName] = useState('');
   const [editStart, setEditStart] = useState('');
   const [editEnd, setEditEnd] = useState('');
-  const [editBudget, setEditBudget] = useState('');
   const [myBudgetInput, setMyBudgetInput] = useState('');
   const [editInitializedFor, setEditInitializedFor] = useState<string | null>(null);
 
@@ -86,7 +85,6 @@ export function TripDashboardPage({
     setEditName(data.trip.name);
     setEditStart(data.trip.startDate);
     setEditEnd(data.trip.endDate);
-    setEditBudget(data.trip.totalBudget.brl.toFixed(2));
     const me = data.trip.participants.find((p) => p.id === session?.participantId);
     setMyBudgetInput((me?.personalBudget.brl ?? data.trip.totalBudget.brl).toFixed(2));
     setEditInitializedFor(`${data.trip.id}-${data.trip.version}-${session?.participantId ?? ''}`);
@@ -163,7 +161,7 @@ export function TripDashboardPage({
       name: editName,
       startDate: editStart,
       endDate: editEnd,
-      totalBudgetBrl: Number(editBudget.replace(',', '.')) || 0,
+      totalBudgetBrl: trip.totalBudget.brl,
     });
   };
 
@@ -840,15 +838,6 @@ export function TripDashboardPage({
                   />
                 </div>
               </div>
-              <AppInput
-                label="Orçamento Geral (R$)"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                value={editBudget}
-                onChange={(e) => setEditBudget(e.target.value)}
-                required
-              />
               <AppButton type="submit" fullWidth>
                 Salvar
               </AppButton>
