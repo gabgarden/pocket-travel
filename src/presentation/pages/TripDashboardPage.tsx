@@ -403,16 +403,44 @@ export function TripDashboardPage({
                   <p className="text-2xl font-extrabold text-zinc-950 dark:text-zinc-50">
                     {snapshot.totalSpent.formatBrl()}
                   </p>
-                  {snapshot.plannedTotal.isPositive() && (
-                    <p className="mt-0.5 text-[11px] font-medium text-pink-500">
-                      Inclui {snapshot.plannedTotal.formatBrl()} previstos
-                    </p>
-                  )}
                 </div>
                 <span className="rounded-full bg-zinc-100 px-2.5 py-1 text-[11px] font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
                   {snapshot.sharedExpenseCount} gasto(s)
                 </span>
               </div>
+
+              {snapshot.plannedTotal.isPositive() && snapshot.totalSpent.isPositive() && (
+                <div className="space-y-1.5">
+                  <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                    <div
+                      className="h-full bg-pink-500 transition-all"
+                      style={{
+                        width: `${Math.round(
+                          (snapshot.completedTotal.cents / snapshot.totalSpent.cents) * 100
+                        )}%`,
+                      }}
+                    />
+                    <div
+                      className="h-full bg-pink-300 transition-all dark:bg-pink-500/40"
+                      style={{
+                        width: `${Math.round(
+                          (snapshot.plannedTotal.cents / snapshot.totalSpent.cents) * 100
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                  <div className="flex items-center gap-3 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="h-2 w-2 rounded-full bg-pink-500" />
+                      Pago: {snapshot.completedTotal.formatBrl()}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="h-2 w-2 rounded-full bg-pink-300 dark:bg-pink-500/40" />
+                      Previsto: {snapshot.plannedTotal.formatBrl()}
+                    </span>
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-3 gap-2 border-t border-zinc-100 pt-3 text-center dark:border-zinc-800">
                 <div className="min-w-0">
