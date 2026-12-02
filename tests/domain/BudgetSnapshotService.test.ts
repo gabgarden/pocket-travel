@@ -97,4 +97,25 @@ describe('BudgetSnapshotService', () => {
     expect(afterTrip.remainingDays).toBe(0);
     expect(afterTrip.remainingDailyBudget.cents).toBe(0);
   });
+
+  it('shouldIncludePlannedExpensesInSnapshotTotals', () => {
+    const trip = makeTrip();
+    trip.addExpense(
+      Expense.create({
+        id: 'e3',
+        description: 'Passeio de barco previsto',
+        amount: Money.fromBrl(200),
+        category: 'passeios',
+        date: '2026-08-03',
+        paidByParticipantId: 'p1',
+        splits: [{ participantId: 'p1', amount: Money.fromBrl(200) }],
+        status: 'planned',
+      })
+    );
+
+    const snapshot = BudgetSnapshotService.compute(trip, '2026-08-02');
+    expect(snapshot.totalSpent.brl).toBe(350);
+    expect(snapshot.completedTotal.brl).toBe(150);
+    expect(snapshot.plannedTotal.brl).toBe(200);
+  });
 });

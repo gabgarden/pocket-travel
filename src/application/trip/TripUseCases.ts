@@ -2,7 +2,7 @@ import { Clock, IsoDate } from '../../domain/shared/Clock.ts';
 import { ConcurrencyError, NotFoundError, ValidationError } from '../../domain/shared/DomainError.ts';
 import { Money } from '../../domain/shared/Money.ts';
 import { ExpenseCategory, getCategoryMeta } from '../../domain/trip/Category.ts';
-import { Expense, ExpenseSplit } from '../../domain/trip/Expense.ts';
+import { Expense, ExpenseSplit, ExpenseStatus } from '../../domain/trip/Expense.ts';
 import { Participant } from '../../domain/trip/Participant.ts';
 import {
   BudgetSnapshotService,
@@ -134,6 +134,7 @@ export interface AddExpenseInput {
   splitMode: 'equal' | 'exact';
   splitParticipantIds?: string[];
   exactSplitsBrl?: Array<{ participantId: string; amountBrl: number }>;
+  status?: ExpenseStatus;
   note?: string;
 }
 
@@ -158,6 +159,7 @@ export class AddExpenseUseCase {
       paidByParticipantId: input.paidByParticipantId,
       createdByParticipantId: input.createdByParticipantId ?? input.paidByParticipantId,
       splits,
+      status: input.status ?? 'completed',
       note: input.note,
       updatedAt: this.clock.nowIso(),
     });
@@ -193,6 +195,7 @@ export class UpdateExpenseUseCase {
       paidByParticipantId: input.paidByParticipantId,
       createdByParticipantId: input.createdByParticipantId ?? input.paidByParticipantId,
       splits,
+      status: input.status ?? 'completed',
       note: input.note,
       updatedAt: this.clock.nowIso(),
     });

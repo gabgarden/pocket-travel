@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { EXPENSE_CATEGORIES, ExpenseCategory } from '../../../domain/trip/Category.ts';
-import { Expense } from '../../../domain/trip/Expense.ts';
+import { Expense, ExpenseStatus } from '../../../domain/trip/Expense.ts';
 import { Participant } from '../../../domain/trip/Participant.ts';
 import { appClock } from '../../../infra/container.ts';
 import { AppButton, AppInput, ModalSheet } from '../ui/Primitives.tsx';
@@ -10,6 +10,7 @@ interface ExpenseFormModalProps {
   open: boolean;
   participants: readonly Participant[];
   initialExpense?: Expense | null;
+  confirmPlannedMode?: boolean;
   onClose: () => void;
   onSubmit: (data: {
     expenseId?: string;
@@ -20,6 +21,7 @@ interface ExpenseFormModalProps {
     paidByParticipantId: string;
     splitMode: 'equal' | 'exact';
     splitParticipantIds?: string[];
+    status: ExpenseStatus;
     note?: string;
   }) => Promise<boolean>;
 }
@@ -28,6 +30,7 @@ export function ExpenseFormModal({
   open,
   participants,
   initialExpense,
+  confirmPlannedMode = false,
   onClose,
   onSubmit,
 }: ExpenseFormModalProps) {
@@ -37,6 +40,7 @@ export function ExpenseFormModal({
   const [date, setDate] = useState(appClock.today());
   const [paidBy, setPaidBy] = useState(participants[0]?.id ?? '');
   const [splitIds, setSplitIds] = useState<string[]>(participants.map((p) => p.id));
+  const [status, setStatus] = useState<ExpenseStatus>('completed');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -49,6 +53,7 @@ export function ExpenseFormModal({
       setDate(initialExpense.date);
       setPaidBy(initialExpense.paidByParticipantId);
       setSplitIds(initialExpense.splits.map((s) => s.participantId));
+      setStatus(confirmPlannedMode ? 'completed' : initialExpense.status);
       setNote(initialExpense.note);
     } else {
       setDescription('');
@@ -57,9 +62,10 @@ export function ExpenseFormModal({
       setDate(appClock.today());
       setPaidBy(participants[0]?.id ?? '');
       setSplitIds(participants.map((p) => p.id));
+      setStatus('completed');
       setNote('');
     }
-  }, [open, initialExpense, participants]);
+  }, [open, initialExpense, confirmPlannedMode, participants]);
 
   const toggleSplitParticipant = (id: string) => {
     setSplitIds((prev) => {
@@ -85,19 +91,49 @@ export function ExpenseFormModal({
       paidByParticipantId: paidBy,
       splitMode: 'equal',
       splitParticipantIds: splitIds,
+      status: confirmPlannedMode ? 'completed' : status,
       note,
     });
     setSaving(false);
     if (ok) onClose();
   };
 
+  const modalTitle = confirmPlannedMode
+    ? 'Concluir Gasto Previsto'
+    : initialExpense
+      ? 'Editar Gasto'
+      : 'Novo Gasto';
+
   return (
-    <ModalSheet
-      open={open}
-      title={initialExpense ? 'Editar Gasto' : 'Novo Gasto'}
-      onClose={onClose}
-    >
+    <ModalSheet open={open} title={modalTitle} onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
+        {!confirmPlannedMode && (
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-zinc-100 p-1 dark:bg-zinc-950">
+            <button
+              type="button"
+              onClick={() => setStatus('completed')}
+              className={`rounded-xl py-2 text-xs font-semibold transition ${
+                status === 'completed'
+                  ? 'bg-pink-500 text-white'
+                  : 'text-zinc-500 dark:text-zinc-400'
+              }`}
+            >
+              Pago
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatus('planned')}
+              className={`rounded-xl py-2 text-xs font-semibold transition ${
+                status === 'planned'
+                  ? 'bg-pink-500 text-white'
+                  : 'text-zinc-500 dark:text-zinc-400'
+              }`}
+            >
+              Previsto
+            </button>
+          </div>
+        )}
+
         <AppInput
           label="Valor (R$)"
           type="number"
@@ -107,21 +143,23 @@ export function ExpenseFormModal({
           placeholder="0,00"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
-          className="text-2xl font-bold text-emerald-400"
+          className="text-2xl font-bold text-pink-500"
           required
           autoFocus
         />
 
         <AppInput
           label="Descrição"
-          placeholder="Ex: Almoço, Uber, Ingresso..."
+          placeholder="Almoço, Uber, Ingresso..."
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           required
         />
 
         <div className="space-y-1.5">
-          <span className="text-xs font-medium text-slate-400">Categoria</span>
+          <span className="block text-xs font-medium text-zinc-500 dark:text-zinc-400">
+            Categoria
+          </span>
           <div className="grid grid-cols-3 gap-2">
             {EXPENSE_CATEGORIES.map((cat) => {
               const active = category === cat.id;
@@ -132,8 +170,8 @@ export function ExpenseFormModal({
                   onClick={() => setCategory(cat.id)}
                   className={`flex items-center justify-center gap-1.5 rounded-2xl border px-2.5 py-2.5 text-xs font-medium transition ${
                     active
-                      ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300'
-                      : 'border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700'
+                      ? 'border-pink-500 bg-pink-500/10 text-pink-600 dark:text-pink-300'
+                      : 'border-zinc-200 bg-zinc-50 text-zinc-500 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400'
                   }`}
                 >
                   <CategoryIcon category={cat.id} className="h-3.5 w-3.5" />
@@ -153,13 +191,15 @@ export function ExpenseFormModal({
         />
 
         {participants.length > 1 && (
-          <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-950/70 p-3">
+          <div className="space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950/70">
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-slate-400">Quem pagou?</span>
+              <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                Quem pagou?
+              </span>
               <select
                 value={paidBy}
                 onChange={(e) => setPaidBy(e.target.value)}
-                className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-pink-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
               >
                 {participants.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -170,7 +210,9 @@ export function ExpenseFormModal({
             </label>
 
             <div className="space-y-1.5">
-              <span className="text-xs font-medium text-slate-400">Dividir igualmente entre:</span>
+              <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                Dividir entre:
+              </span>
               <div className="flex flex-wrap gap-2">
                 {participants.map((p) => {
                   const selected = splitIds.includes(p.id);
@@ -181,8 +223,8 @@ export function ExpenseFormModal({
                       onClick={() => toggleSplitParticipant(p.id)}
                       className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
                         selected
-                          ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300'
-                          : 'border-slate-800 bg-slate-900 text-slate-500'
+                          ? 'border-pink-500 bg-pink-500/15 text-pink-600 dark:text-pink-300'
+                          : 'border-zinc-200 bg-white text-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-500'
                       }`}
                     >
                       {p.name}
@@ -196,13 +238,19 @@ export function ExpenseFormModal({
 
         <AppInput
           label="Observação (opcional)"
-          placeholder="Ex: Pago no cartão"
+          placeholder="Cartão, Pix..."
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
 
         <AppButton type="submit" fullWidth disabled={saving}>
-          {saving ? 'Salvando...' : initialExpense ? 'Salvar Alterações' : 'Adicionar Gasto'}
+          {saving
+            ? 'Salvando...'
+            : confirmPlannedMode
+              ? 'Confirmar Conclusão'
+              : initialExpense
+                ? 'Salvar'
+                : 'Adicionar'}
         </AppButton>
       </form>
     </ModalSheet>

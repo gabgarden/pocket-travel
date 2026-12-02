@@ -54,37 +54,37 @@ export function CreateTripModal({ open, onClose, onSubmit }: CreateTripModalProp
   return (
     <ModalSheet open={open} title="Nova Viagem" onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <p className="text-xs text-slate-400">
-          Você será o <strong>ADM</strong> desta viagem e receberá um código para convidar seus amigos.
-        </p>
-
         <AppInput
-          label="Destino / Nome da viagem"
-          placeholder="Ex: Férias em Maceió"
+          label="Destino"
+          placeholder="Ex: Maceió"
           value={name}
           onChange={(e) => setName(e.target.value)}
           required
         />
 
         <div className="grid grid-cols-2 gap-3">
-          <AppInput
-            label="Início"
-            type="date"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-            required
-          />
-          <AppInput
-            label="Fim"
-            type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            required
-          />
+          <div className="min-w-0">
+            <AppInput
+              label="Início"
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              required
+            />
+          </div>
+          <div className="min-w-0">
+            <AppInput
+              label="Fim"
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              required
+            />
+          </div>
         </div>
 
         <AppInput
-          label="Seu Orçamento Individual (R$)"
+          label="Seu Orçamento (R$)"
           type="number"
           inputMode="decimal"
           step="0.01"
@@ -96,21 +96,21 @@ export function CreateTripModal({ open, onClose, onSubmit }: CreateTripModalProp
         />
 
         <div className="space-y-2">
-          <span className="text-xs font-medium text-slate-400">
-            Convidados manuais (opcional — amigos com conta entram pelo código)
+          <span className="block text-xs font-medium text-zinc-500 dark:text-zinc-400">
+            Convidados sem conta (opcional)
           </span>
           {guests.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {guests.map((p, idx) => (
                 <span
                   key={`${p}-${idx}`}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-200"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
                 >
                   {p}
                   <button
                     type="button"
                     onClick={() => setGuests((prev) => prev.filter((_, i) => i !== idx))}
-                    className="text-slate-400 hover:text-rose-400"
+                    className="text-zinc-400 hover:text-rose-500"
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>
@@ -122,7 +122,7 @@ export function CreateTripModal({ open, onClose, onSubmit }: CreateTripModalProp
           <div className="flex gap-2">
             <input
               type="text"
-              placeholder="Adicionar pessoa sem conta..."
+              placeholder="Nome..."
               value={newGuest}
               onChange={(e) => setNewGuest(e.target.value)}
               onKeyDown={(e) => {
@@ -131,7 +131,7 @@ export function CreateTripModal({ open, onClose, onSubmit }: CreateTripModalProp
                   handleAddGuest();
                 }
               }}
-              className="flex-1 rounded-2xl border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
+              className="min-w-0 flex-1 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-950 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50"
             />
             <AppButton type="button" variant="secondary" onClick={handleAddGuest}>
               <Plus className="h-4 w-4" />

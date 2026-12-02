@@ -33,6 +33,7 @@ export class DebtSettlementService {
     }
 
     for (const expense of trip.activeExpenses) {
+      if (expense.isPlanned()) continue;
       paidCents.set(
         expense.paidByParticipantId,
         (paidCents.get(expense.paidByParticipantId) ?? 0) + expense.amount.cents

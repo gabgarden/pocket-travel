@@ -19,6 +19,8 @@ export interface DailySpendItem {
 export interface TripBudgetSnapshot {
   readonly totalBudget: Money;
   readonly totalSpent: Money;
+  readonly plannedTotal: Money;
+  readonly completedTotal: Money;
   readonly remainingBudget: Money;
   readonly percentUsed: number;
   readonly isOverBudget: boolean;
@@ -40,6 +42,8 @@ export interface TripBudgetSnapshot {
 export class BudgetSnapshotService {
   static compute(trip: Trip, asOfDate: IsoDate, participantId?: string): TripBudgetSnapshot {
     let totalSpentCents = 0;
+    let plannedCents = 0;
+    let completedCents = 0;
     const categoryCents = new Map<ExpenseCategory, number>();
     const dayCents = new Map<IsoDate, number>();
 
@@ -55,6 +59,11 @@ export class BudgetSnapshotService {
       if (cents <= 0) continue;
 
       totalSpentCents += cents;
+      if (expense.isPlanned()) {
+        plannedCents += cents;
+      } else {
+        completedCents += cents;
+      }
       categoryCents.set(expense.category, (categoryCents.get(expense.category) ?? 0) + cents);
       dayCents.set(expense.date, (dayCents.get(expense.date) ?? 0) + cents);
     }
@@ -113,6 +122,8 @@ export class BudgetSnapshotService {
     return {
       totalBudget,
       totalSpent,
+      plannedTotal: Money.fromCents(plannedCents),
+      completedTotal: Money.fromCents(completedCents),
       remainingBudget,
       percentUsed,
       isOverBudget,

@@ -1,6 +1,6 @@
 import { Money } from '../../domain/shared/Money.ts';
 import { ExpenseCategory } from '../../domain/trip/Category.ts';
-import { Expense } from '../../domain/trip/Expense.ts';
+import { Expense, ExpenseStatus } from '../../domain/trip/Expense.ts';
 import { Participant, ParticipantRole } from '../../domain/trip/Participant.ts';
 import { Trip } from '../../domain/trip/Trip.ts';
 
@@ -18,6 +18,7 @@ export interface PersistedExpense {
   paidByParticipantId: string;
   createdByParticipantId?: string;
   splits: PersistedExpenseSplit[];
+  status?: ExpenseStatus;
   note: string;
   updatedAt?: string;
   deletedAt?: string | null;
@@ -76,6 +77,7 @@ export class TripPersistenceMapper {
           participantId: s.participantId,
           amountCents: s.amount.cents,
         })),
+        status: e.status,
         note: e.note,
         updatedAt: e.updatedAt,
         deletedAt: e.deletedAt,
@@ -109,6 +111,7 @@ export class TripPersistenceMapper {
           participantId: s.participantId,
           amount: Money.fromCents(s.amountCents),
         })),
+        status: e.status ?? 'completed',
         note: e.note,
         updatedAt: e.updatedAt,
         deletedAt: e.deletedAt ?? null,

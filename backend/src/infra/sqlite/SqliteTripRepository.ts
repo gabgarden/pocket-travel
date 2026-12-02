@@ -26,6 +26,7 @@ export interface BackendExpenseDTO {
   paidByParticipantId: string;
   createdByParticipantId: string;
   splits: Array<{ participantId: string; amountCents: number }>;
+  status?: 'planned' | 'completed';
   note: string;
   updatedAt: string;
   deletedAt: string | null;
@@ -161,9 +162,9 @@ export class SqliteTripRepository {
         `INSERT INTO expenses (
            id, trip_id, description, amount_cents, category, date,
            paid_by_participant_id, created_by_participant_id, splits_json,
-           note, updated_at, deleted_at
+           status, note, updated_at, deleted_at
          )
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            description = excluded.description,
            amount_cents = excluded.amount_cents,
@@ -171,6 +172,7 @@ export class SqliteTripRepository {
            date = excluded.date,
            paid_by_participant_id = excluded.paid_by_participant_id,
            splits_json = excluded.splits_json,
+           status = excluded.status,
            note = excluded.note,
            updated_at = excluded.updated_at,
            deleted_at = excluded.deleted_at
@@ -188,6 +190,7 @@ export class SqliteTripRepository {
           e.paidByParticipantId,
           e.createdByParticipantId,
           JSON.stringify(e.splits),
+          e.status ?? 'completed',
           e.note,
           e.updatedAt,
           e.deletedAt
@@ -241,6 +244,7 @@ export class SqliteTripRepository {
           participantId: string;
           amountCents: number;
         }>,
+        status: e.status === 'planned' ? 'planned' : 'completed',
         note: String(e.note ?? ''),
         updatedAt: String(e.updated_at),
         deletedAt: e.deleted_at ? String(e.deleted_at) : null,

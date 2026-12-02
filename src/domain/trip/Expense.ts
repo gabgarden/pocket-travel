@@ -8,6 +8,8 @@ export interface ExpenseSplit {
   readonly amount: Money;
 }
 
+export type ExpenseStatus = 'planned' | 'completed';
+
 export interface CreateExpenseProps {
   id: string;
   description: string;
@@ -17,6 +19,7 @@ export interface CreateExpenseProps {
   paidByParticipantId: string;
   createdByParticipantId?: string;
   splits: ExpenseSplit[];
+  status?: ExpenseStatus;
   note?: string;
   updatedAt?: string;
   deletedAt?: string | null;
@@ -31,6 +34,7 @@ export class Expense {
   private readonly _paidByParticipantId: string;
   private readonly _createdByParticipantId: string;
   private readonly _splits: readonly ExpenseSplit[];
+  private readonly _status: ExpenseStatus;
   private readonly _note: string;
   private readonly _updatedAt: string;
   private readonly _deletedAt: string | null;
@@ -93,6 +97,7 @@ export class Expense {
       participantId: s.participantId.trim(),
       amount: s.amount,
     }));
+    this._status = props.status ?? 'completed';
     this._note = (props.note ?? '').trim();
     this._updatedAt = props.updatedAt ?? `${props.date}T00:00:00.000Z`;
     this._deletedAt = props.deletedAt ?? null;
@@ -153,6 +158,14 @@ export class Expense {
     return this._note;
   }
 
+  get status(): ExpenseStatus {
+    return this._status;
+  }
+
+  isPlanned(): boolean {
+    return this._status === 'planned';
+  }
+
   get updatedAt(): string {
     return this._updatedAt;
   }
@@ -175,6 +188,7 @@ export class Expense {
       paidByParticipantId: this._paidByParticipantId,
       createdByParticipantId: this._createdByParticipantId,
       splits: [...this._splits],
+      status: this._status,
       note: this._note,
       updatedAt: deletedAtIso,
       deletedAt: deletedAtIso,

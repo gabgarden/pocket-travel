@@ -34,13 +34,9 @@ export function JoinTripModal({ open, onClose, onJoin, onJoined }: JoinTripModal
   return (
     <ModalSheet open={open} title="Entrar em Viagem" onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <p className="text-xs text-slate-400">
-          Você entrará automaticamente com a sua conta logada.
-        </p>
-
         <AppInput
-          label="Código de Convite da Viagem"
-          placeholder="Ex: RIO-4829"
+          label="Código de Convite"
+          placeholder="RIO-4829"
           value={inviteCode}
           onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
           required
@@ -48,7 +44,7 @@ export function JoinTripModal({ open, onClose, onJoin, onJoined }: JoinTripModal
         />
 
         <AppInput
-          label="Seu Orçamento Individual (R$)"
+          label="Seu Orçamento (R$)"
           type="number"
           inputMode="decimal"
           step="0.01"
@@ -60,7 +56,7 @@ export function JoinTripModal({ open, onClose, onJoin, onJoined }: JoinTripModal
 
         <AppButton type="submit" fullWidth disabled={busy}>
           <KeyRound className="h-4 w-4" />
-          {busy ? 'Entrando...' : 'Entrar na Viagem'}
+          {busy ? 'Entrando...' : 'Entrar'}
         </AppButton>
       </form>
     </ModalSheet>

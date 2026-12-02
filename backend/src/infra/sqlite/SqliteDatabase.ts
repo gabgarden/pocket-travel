@@ -54,6 +54,7 @@ export function openSqliteDatabase(dbPath: string): DatabaseSync {
       paid_by_participant_id TEXT NOT NULL,
       created_by_participant_id TEXT NOT NULL,
       splits_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'completed',
       note TEXT NOT NULL DEFAULT '',
       updated_at TEXT NOT NULL,
       deleted_at TEXT
@@ -65,6 +66,7 @@ export function openSqliteDatabase(dbPath: string): DatabaseSync {
   ensureColumn(db, 'participants', 'user_id', 'TEXT');
   ensureColumn(db, 'participants', 'username', 'TEXT');
   ensureColumn(db, 'participants', 'role', "TEXT NOT NULL DEFAULT 'member'");
+  ensureColumn(db, 'expenses', 'status', "TEXT NOT NULL DEFAULT 'completed'");
 
   return db;
 }

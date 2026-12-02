@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Clock,
   Copy,
   Download,
   Pencil,
@@ -14,13 +15,15 @@ import {
   UserPlus,
   WifiOff,
 } from 'lucide-react';
-import { Expense } from '../../domain/trip/Expense.ts';
+import { Expense, ExpenseStatus } from '../../domain/trip/Expense.ts';
 import { CategoryBadge } from '../components/trip/CategoryBadge.tsx';
 import { ExpenseFormModal } from '../components/trip/ExpenseFormModal.tsx';
 import { AppButton, AppCard, AppInput, InlineAlert } from '../components/ui/Primitives.tsx';
+import { ThemeSwitch } from '../components/ui/ThemeSwitch.tsx';
+import { ThemeMode } from '../hooks/useTheme.ts';
 import { useTripDashboard } from '../hooks/useTripDashboard.ts';
 
-type Tab = 'gastos' | 'divisao' | 'config';
+type Tab = 'gastos' | 'previstos' | 'divisao' | 'config';
 
 function formatBrDate(iso: string): string {
   const [, m, d] = iso.split('-');
@@ -29,9 +32,13 @@ function formatBrDate(iso: string): string {
 
 export function TripDashboardPage({
   tripId,
+  theme,
+  onToggleTheme,
   onBack,
 }: {
   tripId: string;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   onBack: () => void;
 }) {
   const {
@@ -61,6 +68,7 @@ export function TripDashboardPage({
   const [tab, setTab] = useState<Tab>('gastos');
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const [confirmPlannedMode, setConfirmPlannedMode] = useState(false);
   const [newPersonName, setNewPersonName] = useState('');
 
   // Edit trip & personal budget state
@@ -87,7 +95,7 @@ export function TripDashboardPage({
   if (loading && !data) {
     return (
       <div className="mx-auto flex min-h-dvh max-w-lg items-center justify-center px-4">
-        <p className="text-sm text-slate-400">Carregando viagem...</p>
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">Carregando...</p>
       </div>
     );
   }
@@ -98,7 +106,7 @@ export function TripDashboardPage({
         <AppButton variant="ghost" onClick={onBack}>
           <ArrowLeft className="h-4 w-4" /> Voltar
         </AppButton>
-        <p className="mt-6 text-center text-sm text-rose-300">Viagem não encontrada.</p>
+        <p className="mt-6 text-center text-sm text-rose-500">Viagem não encontrada.</p>
       </div>
     );
   }
@@ -119,6 +127,8 @@ export function TripDashboardPage({
     })
     .sort((a, b) => (a.date < b.date ? 1 : -1));
 
+  const plannedExpenses = visibleExpenses.filter((e) => e.isPlanned());
+
   const handleSaveExpense = async (payload: {
     expenseId?: string;
     description: string;
@@ -128,6 +138,7 @@ export function TripDashboardPage({
     paidByParticipantId: string;
     splitMode: 'equal' | 'exact';
     splitParticipantIds?: string[];
+    status: ExpenseStatus;
     note?: string;
   }) => {
     if (payload.expenseId) {
@@ -167,45 +178,39 @@ export function TripDashboardPage({
       <header className="mb-3 flex items-center justify-between pt-2">
         <button
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 rounded-2xl bg-slate-900 px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800"
+          className="inline-flex items-center gap-1.5 rounded-2xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
         >
           <ArrowLeft className="h-4 w-4" />
-          Viagens
+          Voltar
         </button>
 
         <div className="min-w-0 px-2 text-center">
-          <h1 className="truncate text-base font-bold text-slate-100">{trip.name}</h1>
+          <h1 className="truncate text-base font-bold text-zinc-950 dark:text-zinc-50">
+            {trip.name}
+          </h1>
           <button
             onClick={copyInviteCode}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400"
-            title="Copiar código de convite"
+            className="inline-flex items-center gap-1 text-[11px] font-semibold text-pink-500"
+            title="Copiar código"
           >
-            <span>Código: {trip.inviteCode}</span>
+            <span>{trip.inviteCode}</span>
             <Copy className="h-3 w-3" />
           </button>
         </div>
 
         <div className="flex items-center gap-1.5">
+          <ThemeSwitch theme={theme} onToggle={onToggleTheme} />
           <button
             onClick={syncNow}
             disabled={syncing || !isOnline}
-            className="rounded-2xl bg-slate-900 p-2.5 text-slate-300 hover:bg-slate-800 disabled:opacity-50"
-            title={isOnline ? 'Sincronizar agora' : 'Offline'}
+            className="rounded-2xl border border-zinc-200 bg-white p-2 text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
             aria-label="Sincronizar"
           >
             {isOnline ? (
-              <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin text-emerald-400' : ''}`} />
+              <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin text-pink-500' : ''}`} />
             ) : (
-              <WifiOff className="h-4 w-4 text-amber-400" />
+              <WifiOff className="h-4 w-4 text-amber-500" />
             )}
-          </button>
-          <button
-            onClick={exportCsv}
-            className="rounded-2xl bg-slate-900 p-2.5 text-slate-300 hover:bg-slate-800"
-            title="Exportar CSV"
-            aria-label="Exportar CSV"
-          >
-            <Download className="h-4 w-4" />
           </button>
         </div>
       </header>
@@ -216,10 +221,14 @@ export function TripDashboardPage({
       </div>
 
       {/* Tabs */}
-      <div className="my-3 grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-900 p-1">
+      <div className="my-3 grid grid-cols-4 gap-1 rounded-2xl border border-zinc-200 bg-white p-1 dark:border-zinc-800 dark:bg-zinc-900">
         {(
           [
             { id: 'gastos', label: 'Resumo' },
+            {
+              id: 'previstos',
+              label: plannedExpenses.length > 0 ? `Previstos (${plannedExpenses.length})` : 'Previstos',
+            },
             { id: 'divisao', label: 'Divisão' },
             { id: 'config', label: 'Ajustes' },
           ] as const
@@ -227,10 +236,10 @@ export function TripDashboardPage({
           <button
             key={item.id}
             onClick={() => setTab(item.id)}
-            className={`rounded-xl py-2 text-xs font-semibold transition ${
+            className={`rounded-xl py-2 text-[11px] font-semibold transition ${
               tab === item.id
-                ? 'bg-emerald-500 text-slate-950'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-pink-500 text-white'
+                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
             }`}
           >
             {item.label}
@@ -241,31 +250,30 @@ export function TripDashboardPage({
       {tab === 'gastos' && (
         <div className="space-y-4">
           {session?.participantId && (
-            <div className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/70 px-3 py-2 text-xs">
-              <span className="text-slate-400">
-                <strong className="text-slate-100">{activeProfileName}</strong>
-                {currentUser?.username ? ` (${currentUser.username})` : ''}
+            <div className="flex items-center justify-between rounded-2xl border border-zinc-200 bg-white px-3 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-900">
+              <span className="truncate font-semibold text-zinc-900 dark:text-zinc-100">
+                {activeProfileName}
               </span>
-              <div className="flex gap-1 rounded-xl bg-slate-950 p-0.5">
+              <div className="flex gap-1 rounded-xl bg-zinc-100 p-0.5 dark:bg-zinc-950">
                 <button
                   onClick={() => setViewScope('me')}
                   className={`rounded-lg px-2.5 py-1 font-medium transition ${
                     viewScope === 'me'
-                      ? 'bg-emerald-500 text-slate-950'
-                      : 'text-slate-400'
+                      ? 'bg-pink-500 text-white'
+                      : 'text-zinc-500 dark:text-zinc-400'
                   }`}
                 >
-                  Meu Orçamento
+                  Meu
                 </button>
                 <button
                   onClick={() => setViewScope('all')}
                   className={`rounded-lg px-2.5 py-1 font-medium transition ${
                     viewScope === 'all'
-                      ? 'bg-emerald-500 text-slate-950'
-                      : 'text-slate-400'
+                      ? 'bg-pink-500 text-white'
+                      : 'text-zinc-500 dark:text-zinc-400'
                   }`}
                 >
-                  Grupo Todo
+                  Grupo
                 </button>
               </div>
             </div>
@@ -274,56 +282,57 @@ export function TripDashboardPage({
           <AppCard>
             <div className="flex items-baseline justify-between">
               <div>
-                <span className="text-xs text-slate-400">
-                  {viewScope === 'me' && activeProfileName
-                    ? `Gasto de ${activeProfileName}`
-                    : 'Total Gasto (Grupo)'}
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                  {viewScope === 'me' ? 'Meu Total' : 'Total do Grupo'}
                 </span>
-                <p className="text-2xl font-extrabold text-slate-100">
+                <p className="text-2xl font-extrabold text-zinc-950 dark:text-zinc-50">
                   {snapshot.totalSpent.formatBrl()}
                 </p>
+                {snapshot.plannedTotal.isPositive() && (
+                  <p className="mt-0.5 text-[11px] font-medium text-pink-500">
+                    Inclui {snapshot.plannedTotal.formatBrl()} previstos
+                  </p>
+                )}
               </div>
               <div className="text-right">
-                <span className="text-xs text-slate-400">
-                  {viewScope === 'me' ? 'Meu Limite' : 'Orçamento'}
-                </span>
-                <p className="text-sm font-semibold text-slate-300">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">Limite</span>
+                <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
                   {snapshot.totalBudget.formatBrl()}
                 </p>
               </div>
             </div>
 
-            <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+            <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
               <div
                 className={`h-full rounded-full transition-all ${
-                  snapshot.isOverBudget ? 'bg-rose-500' : 'bg-emerald-500'
+                  snapshot.isOverBudget ? 'bg-rose-600' : 'bg-pink-500'
                 }`}
                 style={{ width: `${Math.min(100, snapshot.percentUsed)}%` }}
               />
             </div>
 
-            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-800 pt-3 text-center">
+            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-zinc-100 pt-3 text-center dark:border-zinc-800">
               <div>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                   {snapshot.isOverBudget ? 'Excedido' : 'Restante'}
                 </p>
                 <p
                   className={`text-xs font-bold ${
-                    snapshot.isOverBudget ? 'text-rose-400' : 'text-emerald-400'
+                    snapshot.isOverBudget ? 'text-rose-500' : 'text-pink-500'
                   }`}
                 >
                   {snapshot.remainingBudget.abs().formatBrl()}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-slate-400">Diário Restante</p>
-                <p className="text-xs font-bold text-slate-100">
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Diário Restante</p>
+                <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
                   {snapshot.remainingDailyBudget.formatBrl()}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-slate-400">Média / Dia</p>
-                <p className="text-xs font-bold text-slate-100">
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Média / Dia</p>
+                <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
                   {snapshot.averageDailySpent.formatBrl()}
                 </p>
               </div>
@@ -332,19 +341,21 @@ export function TripDashboardPage({
 
           {snapshot.byCategory.length > 0 && (
             <AppCard>
-              <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Gastos por Categoria
+              <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Categorias
               </h2>
               <div className="space-y-2.5">
                 {snapshot.byCategory.map((item) => (
                   <div key={item.category} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-200">{item.label}</span>
-                      <span className="text-slate-300">
+                      <span className="font-medium text-zinc-800 dark:text-zinc-200">
+                        {item.label}
+                      </span>
+                      <span className="text-zinc-600 dark:text-zinc-300">
                         {item.amount.formatBrl()} ({item.percentage}%)
                       </span>
                     </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
                       <div
                         className="h-full rounded-full"
                         style={{
@@ -360,12 +371,12 @@ export function TripDashboardPage({
           )}
 
           <div className="space-y-2.5">
-            <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               Lançamentos ({visibleExpenses.length})
             </h2>
             {visibleExpenses.length === 0 ? (
-              <AppCard className="py-8 text-center text-sm text-slate-400">
-                Nenhum gasto lançado ainda. Toque em <strong>+ Novo Gasto</strong> abaixo.
+              <AppCard className="py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                Nenhum gasto lançado.
               </AppCard>
             ) : (
               visibleExpenses.map((expense) => {
@@ -376,17 +387,23 @@ export function TripDashboardPage({
                   <AppCard key={expense.id} className="p-3.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <CategoryBadge category={expense.category} />
-                          <span className="text-xs text-slate-500">
+                          {expense.isPlanned() && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-pink-500/10 px-2 py-0.5 text-[10px] font-semibold text-pink-600 dark:text-pink-300">
+                              <Clock className="h-3 w-3" />
+                              Previsto
+                            </span>
+                          )}
+                          <span className="text-xs text-zinc-400">
                             {formatBrDate(expense.date)}
                           </span>
                         </div>
-                        <p className="truncate text-sm font-semibold text-slate-100">
+                        <p className="truncate text-sm font-semibold text-zinc-950 dark:text-zinc-50">
                           {expense.description}
                         </p>
-                        <p className="text-xs text-slate-400">
-                          Pago por {participantMap.get(expense.paidByParticipantId) ?? '—'}
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                          {participantMap.get(expense.paidByParticipantId) ?? '—'}
                           {expense.splits.length > 1 && myShare && myShare.isPositive()
                             ? ` • Sua parte: ${myShare.formatBrl()}`
                             : ''}
@@ -395,17 +412,18 @@ export function TripDashboardPage({
                       </div>
 
                       <div className="flex flex-col items-end gap-2">
-                        <span className="text-sm font-bold text-slate-100">
+                        <span className="text-sm font-bold text-zinc-950 dark:text-zinc-50">
                           {expense.amount.formatBrl()}
                         </span>
                         <div className="flex items-center gap-1">
                           <button
                             onClick={() => {
+                              setConfirmPlannedMode(false);
                               setEditingExpense(expense);
                               setExpenseModalOpen(true);
                             }}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-                            aria-label="Editar gasto"
+                            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                            aria-label="Editar"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
@@ -415,8 +433,8 @@ export function TripDashboardPage({
                                 void deleteExpense(expense.id);
                               }
                             }}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-rose-400"
-                            aria-label="Remover gasto"
+                            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-rose-500 dark:hover:bg-zinc-800"
+                            aria-label="Remover"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -431,30 +449,76 @@ export function TripDashboardPage({
         </div>
       )}
 
+      {tab === 'previstos' && (
+        <div className="space-y-3">
+          {plannedExpenses.length === 0 ? (
+            <AppCard className="py-10 text-center">
+              <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-pink-500/70" />
+              <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                Nenhum gasto previsto pendente
+              </p>
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                Toque em + Novo Gasto e selecione &quot;Previsto&quot;.
+              </p>
+            </AppCard>
+          ) : (
+            plannedExpenses.map((expense) => (
+              <AppCard key={expense.id} className="p-3.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <CategoryBadge category={expense.category} />
+                      <span className="text-xs text-zinc-400">{formatBrDate(expense.date)}</span>
+                    </div>
+                    <p className="truncate text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+                      {expense.description}
+                    </p>
+                    <p className="text-xs font-bold text-pink-500">
+                      {expense.amount.formatBrl()}
+                    </p>
+                  </div>
+
+                  <AppButton
+                    onClick={() => {
+                      setConfirmPlannedMode(true);
+                      setEditingExpense(expense);
+                      setExpenseModalOpen(true);
+                    }}
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    Concluir
+                  </AppButton>
+                </div>
+              </AppCard>
+            ))
+          )}
+        </div>
+      )}
+
       {tab === 'divisao' && (
         <div className="space-y-4">
           <AppCard>
-            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               Quem deve a quem
             </h2>
             {settlements.transfers.length === 0 ? (
-              <div className="flex items-center gap-2 py-4 text-sm text-emerald-400">
+              <div className="flex items-center gap-2 py-4 text-sm text-pink-500">
                 <CheckCircle2 className="h-5 w-5" />
-                Tudo acertado! Nenhuma pendência no grupo.
+                Tudo acertado!
               </div>
             ) : (
               <div className="space-y-2.5">
                 {settlements.transfers.map((t, idx) => (
                   <div
                     key={`${t.fromParticipantId}-${t.toParticipantId}-${idx}`}
-                    className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-950 px-3.5 py-3 text-sm"
+                    className="flex items-center justify-between rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-sm dark:border-zinc-800 dark:bg-zinc-950"
                   >
-                    <div className="flex items-center gap-2 font-medium text-slate-200">
+                    <div className="flex items-center gap-2 font-medium text-zinc-900 dark:text-zinc-100">
                       <span>{t.fromName}</span>
-                      <ArrowRight className="h-4 w-4 text-emerald-400" />
+                      <ArrowRight className="h-4 w-4 text-pink-500" />
                       <span>{t.toName}</span>
                     </div>
-                    <span className="font-bold text-emerald-400">{t.amount.formatBrl()}</span>
+                    <span className="font-bold text-pink-500">{t.amount.formatBrl()}</span>
                   </div>
                 ))}
               </div>
@@ -462,28 +526,30 @@ export function TripDashboardPage({
           </AppCard>
 
           <AppCard>
-            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Saldo por Participante
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              Saldos
             </h2>
             <div className="space-y-2.5">
               {settlements.balances.map((b) => (
                 <div
                   key={b.participantId}
-                  className="flex items-center justify-between border-b border-slate-800/70 pb-2 last:border-0 last:pb-0"
+                  className="flex items-center justify-between border-b border-zinc-100 pb-2 last:border-0 last:pb-0 dark:border-zinc-800/70"
                 >
                   <div>
-                    <p className="text-sm font-semibold text-slate-100">{b.name}</p>
-                    <p className="text-xs text-slate-400">
-                      Pagou {b.totalPaid.formatBrl()} • Consumiu {b.totalOwed.formatBrl()}
+                    <p className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+                      {b.name}
+                    </p>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                      Pagou {b.totalPaid.formatBrl()} • Parte {b.totalOwed.formatBrl()}
                     </p>
                   </div>
                   <span
                     className={`text-sm font-bold ${
                       b.netBalance.isPositive()
-                        ? 'text-emerald-400'
+                        ? 'text-pink-500'
                         : b.netBalance.isNegative()
-                          ? 'text-rose-400'
-                          : 'text-slate-400'
+                          ? 'text-rose-500'
+                          : 'text-zinc-400'
                     }`}
                   >
                     {b.netBalance.isPositive() ? '+' : ''}
@@ -500,8 +566,8 @@ export function TripDashboardPage({
         <div className="space-y-4">
           {session?.participantId && (
             <AppCard>
-              <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Meu Orçamento Individual ({activeProfileName ?? 'Eu'})
+              <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Meu Orçamento ({activeProfileName ?? 'Eu'})
               </h2>
               <form onSubmit={handleUpdateMyBudget} className="flex gap-2">
                 <input
@@ -510,7 +576,7 @@ export function TripDashboardPage({
                   step="0.01"
                   value={myBudgetInput}
                   onChange={(e) => setMyBudgetInput(e.target.value)}
-                  className="flex-1 rounded-2xl border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-sm text-slate-100 focus:border-emerald-500 focus:outline-none"
+                  className="min-w-0 flex-1 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-950 focus:border-pink-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50"
                   required
                 />
                 <AppButton type="submit">Salvar</AppButton>
@@ -520,13 +586,13 @@ export function TripDashboardPage({
 
           <AppCard>
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                 Participantes ({trip.participants.length})
               </h2>
               {isAdmin && (
-                <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                <span className="inline-flex items-center gap-1 rounded-lg bg-pink-500/10 px-2 py-0.5 text-[10px] font-semibold text-pink-500">
                   <Shield className="h-3 w-3" />
-                  Você é ADM
+                  ADM
                 </span>
               )}
             </div>
@@ -537,19 +603,21 @@ export function TripDashboardPage({
                 return (
                   <div
                     key={p.id}
-                    className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-950 px-3 py-2.5"
+                    className="flex items-center justify-between rounded-2xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 dark:border-zinc-800 dark:bg-zinc-950"
                   >
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-slate-100">{p.name}</span>
+                        <span className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+                          {p.name}
+                        </span>
                         {isParticipantAdmin && (
-                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                          <span className="rounded bg-pink-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-pink-500">
                             ADM
                           </span>
                         )}
                       </div>
                       {p.username && (
-                        <p className="text-xs text-slate-400">{p.username}</p>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400">{p.username}</p>
                       )}
                     </div>
 
@@ -557,11 +625,11 @@ export function TripDashboardPage({
                       <button
                         type="button"
                         onClick={() => {
-                          if (window.confirm(`Remover "${p.name}" da viagem?`)) {
+                          if (window.confirm(`Remover "${p.name}"?`)) {
                             void removeParticipant(p.id);
                           }
                         }}
-                        className="inline-flex items-center gap-1 rounded-xl bg-rose-500/10 px-2.5 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20"
+                        className="inline-flex items-center gap-1 rounded-xl bg-rose-500/10 px-2.5 py-1.5 text-xs font-medium text-rose-500 hover:bg-rose-500/20"
                       >
                         <UserMinus className="h-3.5 w-3.5" />
                         Remover
@@ -575,10 +643,10 @@ export function TripDashboardPage({
             <form onSubmit={handleAddPerson} className="flex gap-2">
               <input
                 type="text"
-                placeholder="Adicionar convidado manual..."
+                placeholder="Convidado sem conta..."
                 value={newPersonName}
                 onChange={(e) => setNewPersonName(e.target.value)}
-                className="flex-1 rounded-2xl border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
+                className="min-w-0 flex-1 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-950 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50"
               />
               <AppButton type="submit">
                 <UserPlus className="h-4 w-4" />
@@ -587,41 +655,45 @@ export function TripDashboardPage({
           </AppCard>
 
           <AppCard>
-            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Exportar Planilha (Excel)
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              Exportar
             </h2>
             <AppButton variant="secondary" fullWidth onClick={exportCsv}>
               <Download className="h-4 w-4" />
-              Baixar CSV desta Viagem
+              Baixar CSV (Excel)
             </AppButton>
           </AppCard>
 
           <AppCard>
-            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Editar Viagem
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              Viagem
             </h2>
             <form onSubmit={handleUpdateTrip} className="space-y-3">
               <AppInput
-                label="Nome"
+                label="Destino"
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
                 required
               />
               <div className="grid grid-cols-2 gap-3">
-                <AppInput
-                  label="Início"
-                  type="date"
-                  value={editStart}
-                  onChange={(e) => setEditStart(e.target.value)}
-                  required
-                />
-                <AppInput
-                  label="Fim"
-                  type="date"
-                  value={editEnd}
-                  onChange={(e) => setEditEnd(e.target.value)}
-                  required
-                />
+                <div className="min-w-0">
+                  <AppInput
+                    label="Início"
+                    type="date"
+                    value={editStart}
+                    onChange={(e) => setEditStart(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="min-w-0">
+                  <AppInput
+                    label="Fim"
+                    type="date"
+                    value={editEnd}
+                    onChange={(e) => setEditEnd(e.target.value)}
+                    required
+                  />
+                </div>
               </div>
               <AppInput
                 label="Orçamento Geral (R$)"
@@ -633,7 +705,7 @@ export function TripDashboardPage({
                 required
               />
               <AppButton type="submit" fullWidth>
-                Salvar Alterações
+                Salvar
               </AppButton>
             </form>
           </AppCard>
@@ -645,10 +717,11 @@ export function TripDashboardPage({
         <div className="flex justify-end pb-2">
           <button
             onClick={() => {
+              setConfirmPlannedMode(false);
               setEditingExpense(null);
               setExpenseModalOpen(true);
             }}
-            className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-emerald-500 px-5 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-950/50 transition active:scale-95 hover:bg-emerald-400"
+            className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-pink-500 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-pink-500/30 transition active:scale-95 hover:bg-pink-600"
           >
             <Plus className="h-5 w-5" />
             Novo Gasto
@@ -660,9 +733,11 @@ export function TripDashboardPage({
         open={expenseModalOpen}
         participants={trip.participants}
         initialExpense={editingExpense}
+        confirmPlannedMode={confirmPlannedMode}
         onClose={() => {
           setExpenseModalOpen(false);
           setEditingExpense(null);
+          setConfirmPlannedMode(false);
         }}
         onSubmit={handleSaveExpense}
       />
