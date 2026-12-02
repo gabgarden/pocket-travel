@@ -23,6 +23,7 @@ export interface CreateTripInput {
   endDate: IsoDate;
   totalBudgetBrl: number;
   participantNames: string[];
+  adminUser?: { userId: string; username: string; name: string };
 }
 
 export class CreateTripUseCase {
@@ -35,10 +36,32 @@ export class CreateTripUseCase {
   async execute(input: CreateTripInput): Promise<Trip> {
     const names = input.participantNames.map((n) => n.trim()).filter(Boolean);
     const defaultBudget = Money.fromBrl(input.totalBudgetBrl);
-    const participants =
-      names.length > 0
-        ? names.map((name) => Participant.create(this.nextId(), name, defaultBudget))
-        : [Participant.create(this.nextId(), 'Eu', defaultBudget)];
+
+    const participants: Participant[] = [];
+    if (input.adminUser) {
+      participants.push(
+        Participant.create(this.nextId(), input.adminUser.name, defaultBudget, {
+          userId: input.adminUser.userId,
+          username: input.adminUser.username,
+          role: 'admin',
+        })
+      );
+      for (const extraName of names) {
+        if (extraName.toLowerCase() !== input.adminUser.name.toLowerCase()) {
+          participants.push(Participant.create(this.nextId(), extraName, defaultBudget));
+        }
+      }
+    } else if (names.length > 0) {
+      names.forEach((name, idx) =>
+        participants.push(
+          Participant.create(this.nextId(), name, defaultBudget, {
+            role: idx === 0 ? 'admin' : 'member',
+          })
+        )
+      );
+    } else {
+      participants.push(Participant.create(this.nextId(), 'Eu', defaultBudget, { role: 'admin' }));
+    }
 
     const id = this.nextId();
     const prefix = input.name
@@ -51,6 +74,7 @@ export class CreateTripUseCase {
     const trip = Trip.create({
       id,
       inviteCode: `${prefix}-${suffix}`,
+      adminUserId: input.adminUser?.userId,
       name: input.name,
       startDate: input.startDate,
       endDate: input.endDate,
@@ -214,6 +238,23 @@ export class AddParticipantUseCase {
     const trip = await loadTripOrThrow(this.repo, input.tripId, input.expectedVersion);
     const budget = Money.fromBrl(input.personalBudgetBrl ?? trip.totalBudget.brl);
     trip.addParticipant(Participant.create(this.nextId(), input.name, budget));
+    trip.bumpVersion();
+    await this.repo.save(trip, input.expectedVersion);
+    return trip;
+  }
+}
+
+export class RemoveParticipantUseCase {
+  constructor(private readonly repo: TripRepository) {}
+
+  async execute(input: {
+    tripId: string;
+    expectedVersion: number;
+    participantId: string;
+    requesterUserId: string;
+  }): Promise<Trip> {
+    const trip = await loadTripOrThrow(this.repo, input.tripId, input.expectedVersion);
+    trip.removeParticipant(input.participantId, input.requesterUserId);
     trip.bumpVersion();
     await this.repo.save(trip, input.expectedVersion);
     return trip;

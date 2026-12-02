@@ -7,6 +7,7 @@ import { Participant } from './Participant.ts';
 export interface CreateTripProps {
   id: string;
   inviteCode?: string;
+  adminUserId?: string;
   name: string;
   startDate: IsoDate;
   endDate: IsoDate;
@@ -23,6 +24,7 @@ export interface ReconstituteTripProps extends CreateTripProps {
 export class Trip {
   private readonly _id: string;
   private readonly _inviteCode: string;
+  private readonly _adminUserId?: string;
   private _name: string;
   private _startDate: IsoDate;
   private _endDate: IsoDate;
@@ -65,6 +67,7 @@ export class Trip {
 
     this._id = id;
     this._inviteCode = (props.inviteCode ?? id.slice(0, 6)).toUpperCase();
+    this._adminUserId = props.adminUserId?.trim() || undefined;
     this._name = name;
     this._startDate = props.startDate;
     this._endDate = props.endDate;
@@ -98,6 +101,10 @@ export class Trip {
 
   get inviteCode(): string {
     return this._inviteCode;
+  }
+
+  get adminUserId(): string | undefined {
+    return this._adminUserId;
   }
 
   get name(): string {
@@ -138,6 +145,15 @@ export class Trip {
     return this._createdAt;
   }
 
+  isAdmin(userId?: string): boolean {
+    if (!userId || !this._adminUserId) return false;
+    return this._adminUserId === userId;
+  }
+
+  findParticipantByUserId(userId: string): Participant | undefined {
+    return this._participants.find((p) => p.userId === userId);
+  }
+
   updateDetails(params: {
     name: string;
     startDate: IsoDate;
@@ -167,6 +183,30 @@ export class Trip {
       throw new ValidationError('Participante já existe nesta viagem.');
     }
     this._participants.push(participant);
+  }
+
+  removeParticipant(participantId: string, requesterUserId: string): void {
+    if (!this.isAdmin(requesterUserId)) {
+      throw new ValidationError('Apenas o ADM da viagem pode remover participantes.');
+    }
+    const target = this._participants.find((p) => p.id === participantId);
+    if (!target) {
+      throw new NotFoundError('Participante não encontrado.');
+    }
+    if (target.userId && target.userId === this._adminUserId) {
+      throw new ValidationError('O ADM não pode remover a si mesmo da viagem.');
+    }
+    const hasActiveExpenses = this.activeExpenses.some(
+      (e) =>
+        e.paidByParticipantId === participantId ||
+        e.splits.some((s) => s.participantId === participantId)
+    );
+    if (hasActiveExpenses) {
+      throw new ValidationError(
+        'Este participante possui gastos lançados. Remova ou edite esses gastos antes de removê-lo.'
+      );
+    }
+    this._participants = this._participants.filter((p) => p.id !== participantId);
   }
 
   updateParticipantBudget(participantId: string, budget: Money): void {
@@ -220,13 +260,8 @@ export class Trip {
       const existing = this._participants.find((curr) => curr.id === p.id);
       if (!existing) {
         this._participants.push(p);
-      } else {
-        if (p.personalBudget.cents > 0) {
-          existing.updatePersonalBudget(p.personalBudget);
-        }
-        if (p.hasPin) {
-          existing.markPinConfigured();
-        }
+      } else if (p.personalBudget.cents > 0) {
+        existing.updatePersonalBudget(p.personalBudget);
       }
     }
 

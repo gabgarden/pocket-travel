@@ -1,6 +1,6 @@
 import express, { NextFunction, Request, Response } from 'express';
 import { HttpError, TripSyncService } from './application/TripSyncService.js';
-import { verifySessionToken } from './infra/security/pinCrypto.js';
+import { UserClaims, verifyUserToken } from './infra/security/pinCrypto.js';
 import { openSqliteDatabase } from './infra/sqlite/SqliteDatabase.js';
 import { SqliteTripRepository } from './infra/sqlite/SqliteTripRepository.js';
 
@@ -15,35 +15,70 @@ const syncService = new TripSyncService(repo, APP_SECRET);
 const app = express();
 app.use(express.json({ limit: '2mb' }));
 
+function requireUser(req: Request): UserClaims {
+  const authHeader = req.headers.authorization ?? '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+  const claims = verifyUserToken(token, APP_SECRET);
+  if (!claims) {
+    throw new HttpError(401, 'Sessão inválida ou expirada. Faça login novamente.');
+  }
+  return claims;
+}
+
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, service: 'travelspend-api' });
 });
 
-app.post('/api/trips', (req, res, next) => {
+app.post('/api/auth/register', (req, res, next) => {
   try {
-    const result = syncService.publishTrip(req.body);
+    const result = syncService.registerUser(req.body);
     res.status(201).json(result);
   } catch (err) {
     next(err);
   }
 });
 
-app.get('/api/trips/code/:inviteCode', (req, res, next) => {
+app.post('/api/auth/login', (req, res, next) => {
   try {
-    const trip = syncService.lookupByInviteCode(req.params.inviteCode ?? '');
-    res.json({ trip });
+    const result = syncService.loginUser(req.body);
+    res.json(result);
   } catch (err) {
     next(err);
   }
 });
 
-app.post('/api/trips/:tripId/auth', (req, res, next) => {
+app.get('/api/trips', (req, res, next) => {
   try {
-    const result = syncService.authenticateProfile({
-      tripId: req.params.tripId ?? '',
-      ...req.body,
+    const user = requireUser(req);
+    const trips = syncService.listUserTrips(user.userId);
+    res.json({ trips });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/trips', (req, res, next) => {
+  try {
+    const user = requireUser(req);
+    const trip = syncService.publishTrip(req.body.trip, user);
+    res.status(201).json({ trip });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/trips/join', (req, res, next) => {
+  try {
+    const user = requireUser(req);
+    const trip = syncService.joinByInviteCode({
+      inviteCode: String(req.body?.inviteCode ?? ''),
+      personalBudgetCents:
+        typeof req.body?.personalBudgetCents === 'number'
+          ? req.body.personalBudgetCents
+          : undefined,
+      user,
     });
-    res.json(result);
+    res.json({ trip });
   } catch (err) {
     next(err);
   }
@@ -51,17 +86,26 @@ app.post('/api/trips/:tripId/auth', (req, res, next) => {
 
 app.post('/api/trips/:tripId/sync', (req, res, next) => {
   try {
-    const authHeader = req.headers.authorization ?? '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
-    const claims = verifySessionToken(token, APP_SECRET);
-    if (!claims || claims.tripId !== req.params.tripId) {
-      throw new HttpError(401, 'Sessão inválida ou expirada.');
-    }
-
+    const user = requireUser(req);
     const trip = syncService.syncTrip({
       tripId: req.params.tripId ?? '',
+      user,
       participants: Array.isArray(req.body?.participants) ? req.body.participants : [],
       expenses: Array.isArray(req.body?.expenses) ? req.body.expenses : [],
+    });
+    res.json({ trip });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.delete('/api/trips/:tripId/participants/:participantId', (req, res, next) => {
+  try {
+    const user = requireUser(req);
+    const trip = syncService.removeParticipant({
+      tripId: req.params.tripId ?? '',
+      participantId: req.params.participantId ?? '',
+      requesterUserId: user.userId,
     });
     res.json({ trip });
   } catch (err) {

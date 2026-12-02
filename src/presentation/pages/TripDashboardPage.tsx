@@ -3,13 +3,14 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  CloudUpload,
   Copy,
   Download,
   Pencil,
   Plus,
   RefreshCw,
+  Shield,
   Trash2,
+  UserMinus,
   UserPlus,
   WifiOff,
 } from 'lucide-react';
@@ -36,6 +37,8 @@ export function TripDashboardPage({
   const {
     data,
     session,
+    currentUser,
+    isAdmin,
     viewScope,
     setViewScope,
     loading,
@@ -50,7 +53,7 @@ export function TripDashboardPage({
     updateTrip,
     updateMyBudget,
     addParticipant,
-    publishTripToCloud,
+    removeParticipant,
     exportCsv,
     clearFeedback,
   } = useTripDashboard(tripId);
@@ -59,7 +62,6 @@ export function TripDashboardPage({
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [newPersonName, setNewPersonName] = useState('');
-  const [publishPin, setPublishPin] = useState('');
 
   // Edit trip & personal budget state
   const [editName, setEditName] = useState('');
@@ -69,7 +71,10 @@ export function TripDashboardPage({
   const [myBudgetInput, setMyBudgetInput] = useState('');
   const [editInitializedFor, setEditInitializedFor] = useState<string | null>(null);
 
-  if (data && editInitializedFor !== `${data.trip.id}-${data.trip.version}-${session?.participantId ?? ''}`) {
+  if (
+    data &&
+    editInitializedFor !== `${data.trip.id}-${data.trip.version}-${session?.participantId ?? ''}`
+  ) {
     setEditName(data.trip.name);
     setEditStart(data.trip.startDate);
     setEditEnd(data.trip.endDate);
@@ -102,7 +107,7 @@ export function TripDashboardPage({
   const participantMap = new Map(trip.participants.map((p) => [p.id, p.name]));
   const activeProfileName = session?.participantId
     ? participantMap.get(session.participantId)
-    : undefined;
+    : currentUser?.name;
 
   const visibleExpenses = [...trip.activeExpenses]
     .filter((e) => {
@@ -153,13 +158,6 @@ export function TripDashboardPage({
     await updateMyBudget(Number(myBudgetInput.replace(',', '.')) || 0);
   };
 
-  const handlePublish = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (publishPin.length !== 4) return;
-    const ok = await publishTripToCloud(publishPin);
-    if (ok) setPublishPin('');
-  };
-
   const copyInviteCode = () => {
     void navigator.clipboard?.writeText(trip.inviteCode);
   };
@@ -188,21 +186,19 @@ export function TripDashboardPage({
         </div>
 
         <div className="flex items-center gap-1.5">
-          {session?.token && (
-            <button
-              onClick={syncNow}
-              disabled={syncing || !isOnline}
-              className="rounded-2xl bg-slate-900 p-2.5 text-slate-300 hover:bg-slate-800 disabled:opacity-50"
-              title={isOnline ? 'Sincronizar agora' : 'Offline'}
-              aria-label="Sincronizar"
-            >
-              {isOnline ? (
-                <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin text-emerald-400' : ''}`} />
-              ) : (
-                <WifiOff className="h-4 w-4 text-amber-400" />
-              )}
-            </button>
-          )}
+          <button
+            onClick={syncNow}
+            disabled={syncing || !isOnline}
+            className="rounded-2xl bg-slate-900 p-2.5 text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+            title={isOnline ? 'Sincronizar agora' : 'Offline'}
+            aria-label="Sincronizar"
+          >
+            {isOnline ? (
+              <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin text-emerald-400' : ''}`} />
+            ) : (
+              <WifiOff className="h-4 w-4 text-amber-400" />
+            )}
+          </button>
           <button
             onClick={exportCsv}
             className="rounded-2xl bg-slate-900 p-2.5 text-slate-300 hover:bg-slate-800"
@@ -247,7 +243,8 @@ export function TripDashboardPage({
           {session?.participantId && (
             <div className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/70 px-3 py-2 text-xs">
               <span className="text-slate-400">
-                Perfil: <strong className="text-slate-100">{activeProfileName ?? 'Eu'}</strong>
+                <strong className="text-slate-100">{activeProfileName}</strong>
+                {currentUser?.username ? ` (${currentUser.username})` : ''}
               </span>
               <div className="flex gap-1 rounded-xl bg-slate-950 p-0.5">
                 <button
@@ -501,34 +498,6 @@ export function TripDashboardPage({
 
       {tab === 'config' && (
         <div className="space-y-4">
-          {!session?.token && (
-            <AppCard className="border-emerald-500/30">
-              <h2 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-400">
-                Compartilhar na Nuvem
-              </h2>
-              <p className="mb-3 text-xs text-slate-400">
-                Esta viagem ainda está só no seu aparelho. Defina seu PIN de 4 dígitos para publicar
-                e gerar o código para seus amigos.
-              </p>
-              <form onSubmit={handlePublish} className="flex gap-2">
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={4}
-                  placeholder="PIN (4 dígitos)"
-                  value={publishPin}
-                  onChange={(e) => setPublishPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                  className="flex-1 rounded-2xl border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-sm text-slate-100 focus:border-emerald-500 focus:outline-none"
-                  required
-                />
-                <AppButton type="submit" disabled={publishPin.length !== 4}>
-                  <CloudUpload className="h-4 w-4" />
-                  Publicar
-                </AppButton>
-              </form>
-            </AppCard>
-          )}
-
           {session?.participantId && (
             <AppCard>
               <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -550,23 +519,63 @@ export function TripDashboardPage({
           )}
 
           <AppCard>
-            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Exportar Planilha (Excel)
-            </h2>
-            <AppButton variant="secondary" fullWidth onClick={exportCsv}>
-              <Download className="h-4 w-4" />
-              Baixar CSV desta Viagem
-            </AppButton>
-          </AppCard>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Participantes ({trip.participants.length})
+              </h2>
+              {isAdmin && (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                  <Shield className="h-3 w-3" />
+                  Você é ADM
+                </span>
+              )}
+            </div>
 
-          <AppCard>
-            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Adicionar Participante
-            </h2>
+            <div className="mb-3 space-y-2">
+              {trip.participants.map((p) => {
+                const isParticipantAdmin = p.role === 'admin' || p.userId === trip.adminUserId;
+                return (
+                  <div
+                    key={p.id}
+                    className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-950 px-3 py-2.5"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-slate-100">{p.name}</span>
+                        {isParticipantAdmin && (
+                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                            ADM
+                          </span>
+                        )}
+                      </div>
+                      {p.username && (
+                        <p className="text-xs text-slate-400">{p.username}</p>
+                      )}
+                    </div>
+
+                    {isAdmin && !isParticipantAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm(`Remover "${p.name}" da viagem?`)) {
+                            void removeParticipant(p.id);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded-xl bg-rose-500/10 px-2.5 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20"
+                      >
+                        <UserMinus className="h-3.5 w-3.5" />
+                        Remover
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
             <form onSubmit={handleAddPerson} className="flex gap-2">
               <input
                 type="text"
-                placeholder="Nome da pessoa..."
+                placeholder="Adicionar convidado manual..."
                 value={newPersonName}
                 onChange={(e) => setNewPersonName(e.target.value)}
                 className="flex-1 rounded-2xl border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
@@ -575,6 +584,16 @@ export function TripDashboardPage({
                 <UserPlus className="h-4 w-4" />
               </AppButton>
             </form>
+          </AppCard>
+
+          <AppCard>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Exportar Planilha (Excel)
+            </h2>
+            <AppButton variant="secondary" fullWidth onClick={exportCsv}>
+              <Download className="h-4 w-4" />
+              Baixar CSV desta Viagem
+            </AppButton>
           </AppCard>
 
           <AppCard>

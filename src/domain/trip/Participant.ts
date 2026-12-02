@@ -1,18 +1,24 @@
 import { ValidationError } from '../shared/DomainError.ts';
 import { Money } from '../shared/Money.ts';
 
+export type ParticipantRole = 'admin' | 'member';
+
 export interface CreateParticipantProps {
   id: string;
+  userId?: string;
+  username?: string;
   name: string;
+  role?: ParticipantRole;
   personalBudget?: Money;
-  hasPin?: boolean;
 }
 
 export class Participant {
   private readonly _id: string;
+  private readonly _userId?: string;
+  private readonly _username?: string;
   private readonly _name: string;
+  private readonly _role: ParticipantRole;
   private _personalBudget: Money;
-  private _hasPin: boolean;
 
   private constructor(props: CreateParticipantProps) {
     const trimmedId = props.id.trim();
@@ -29,18 +35,27 @@ export class Participant {
     }
 
     this._id = trimmedId;
+    this._userId = props.userId?.trim() || undefined;
+    this._username = props.username?.trim() || undefined;
     this._name = trimmedName;
+    this._role = props.role ?? 'member';
     this._personalBudget = budget;
-    this._hasPin = props.hasPin ?? false;
   }
 
   static create(
     id: string,
     name: string,
     personalBudget: Money = Money.zero(),
-    hasPin = false
+    options?: { userId?: string; username?: string; role?: ParticipantRole }
   ): Participant {
-    return new Participant({ id, name, personalBudget, hasPin });
+    return new Participant({
+      id,
+      name,
+      personalBudget,
+      userId: options?.userId,
+      username: options?.username,
+      role: options?.role,
+    });
   }
 
   static reconstitute(props: CreateParticipantProps): Participant {
@@ -51,16 +66,24 @@ export class Participant {
     return this._id;
   }
 
+  get userId(): string | undefined {
+    return this._userId;
+  }
+
+  get username(): string | undefined {
+    return this._username;
+  }
+
   get name(): string {
     return this._name;
   }
 
-  get personalBudget(): Money {
-    return this._personalBudget;
+  get role(): ParticipantRole {
+    return this._role;
   }
 
-  get hasPin(): boolean {
-    return this._hasPin;
+  get personalBudget(): Money {
+    return this._personalBudget;
   }
 
   updatePersonalBudget(budget: Money): void {
@@ -68,9 +91,5 @@ export class Participant {
       throw new ValidationError('Orçamento individual não pode ser negativo.');
     }
     this._personalBudget = budget;
-  }
-
-  markPinConfigured(): void {
-    this._hasPin = true;
   }
 }

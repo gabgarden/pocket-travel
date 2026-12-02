@@ -1,82 +1,88 @@
 import { describe, expect, it } from 'vitest';
 import { HttpError, TripSyncService } from '../src/application/TripSyncService.js';
+import { verifyUserToken } from '../src/infra/security/pinCrypto.js';
 import { openSqliteDatabase } from '../src/infra/sqlite/SqliteDatabase.js';
 import { SqliteTripRepository } from '../src/infra/sqlite/SqliteTripRepository.js';
 
-describe('TripSyncService (SQLite)', () => {
+describe('TripSyncService v3 (@username + Admin)', () => {
+  const SECRET = 'test-secret';
+
   function setup() {
     const db = openSqliteDatabase(':memory:');
     const repo = new SqliteTripRepository(db);
-    return new TripSyncService(repo, 'test-secret');
+    return new TripSyncService(repo, SECRET);
   }
 
-  it('shouldPublishJoinVerifyPinAndMergeOfflineExpensesLWW', () => {
+  it('shouldRegisterLoginJoinByCodeAndAllowOnlyAdminToRemoveMember', () => {
     const service = setup();
 
-    const { trip } = service.publishTrip({
-      trip: {
+    const ana = service.registerUser({
+      username: 'AnaClara',
+      name: 'Ana Clara',
+      password: '1234',
+    });
+    expect(ana.user.username).toBe('@anaclara');
+
+    const bruno = service.registerUser({
+      username: '@bruno',
+      name: 'Bruno',
+      password: 'abcd',
+    });
+
+    const anaClaims = verifyUserToken(ana.token, SECRET)!;
+    const brunoClaims = verifyUserToken(bruno.token, SECRET)!;
+
+    const trip = service.publishTrip(
+      {
         id: 't1',
         inviteCode: 'RIO-1234',
-        name: 'Rio',
+        adminUserId: ana.user.id,
+        name: 'Rio de Janeiro',
         startDate: '2026-12-10',
         endDate: '2026-12-15',
         totalBudgetCents: 200000,
         participants: [
-          { id: 'p1', name: 'Ana', personalBudgetCents: 200000, hasPin: true },
-          { id: 'p2', name: 'Bruno', personalBudgetCents: 150000, hasPin: false },
+          {
+            id: 'p1',
+            userId: ana.user.id,
+            username: ana.user.username,
+            name: ana.user.name,
+            role: 'admin',
+            personalBudgetCents: 200000,
+          },
         ],
         expenses: [],
         version: 1,
         createdAt: '2026-12-01T10:00:00Z',
       },
-      creatorParticipantId: 'p1',
-      creatorPin: '1234',
+      anaClaims
+    );
+
+    // Bruno joins with invite code using his already logged-in account
+    const joined = service.joinByInviteCode({
+      inviteCode: 'rio-1234',
+      personalBudgetCents: 150000,
+      user: brunoClaims,
     });
+    expect(joined.participants).toHaveLength(2);
+    const brunoParticipant = joined.participants.find((p) => p.userId === bruno.user.id)!;
 
-    expect(service.lookupByInviteCode('rio-1234').id).toBe(trip.id);
-
-    // Bruno sets PIN on first login
-    const brunoAuth = service.authenticateProfile({
-      tripId: 't1',
-      participantId: 'p2',
-      pin: '5678',
-    });
-    expect(brunoAuth.token).toBeTruthy();
-
-    // Wrong PIN fails
+    // Non-admin Bruno cannot remove Ana
     expect(() =>
-      service.authenticateProfile({
-        tripId: 't1',
-        participantId: 'p2',
-        pin: '0000',
+      service.removeParticipant({
+        tripId: trip.id,
+        participantId: 'p1',
+        requesterUserId: bruno.user.id,
       })
     ).toThrow(HttpError);
 
-    // Sync offline expenses from Ana and Bruno
-    const merged = service.syncTrip({
-      tripId: 't1',
-      participants: trip.participants,
-      expenses: [
-        {
-          id: 'e1',
-          description: 'Uber',
-          amountCents: 4000,
-          category: 'transporte',
-          date: '2026-12-10',
-          paidByParticipantId: 'p1',
-          createdByParticipantId: 'p1',
-          splits: [
-            { participantId: 'p1', amountCents: 2000 },
-            { participantId: 'p2', amountCents: 2000 },
-          ],
-          note: '',
-          updatedAt: '2026-12-10T12:00:00Z',
-          deletedAt: null,
-        },
-      ],
+    // Admin Ana removes Bruno
+    const afterRemove = service.removeParticipant({
+      tripId: trip.id,
+      participantId: brunoParticipant.id,
+      requesterUserId: ana.user.id,
     });
-
-    expect(merged.expenses).toHaveLength(1);
-    expect(merged.expenses[0]?.description).toBe('Uber');
+    expect(afterRemove.participants).toHaveLength(1);
+    expect(service.listUserTrips(bruno.user.id)).toHaveLength(0);
   });
 });

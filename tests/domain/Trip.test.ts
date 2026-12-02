@@ -116,4 +116,33 @@ describe('Trip Aggregate', () => {
     expect(trip.activeExpenses[0]?.description).toBe('Almoço atualizado');
     expect(trip.activeExpenses[0]?.amount.brl).toBe(95);
   });
+
+  it('shouldAllowOnlyAdminToRemoveMemberWithoutActiveExpenses', () => {
+    const admin = Participant.create('p1', 'Ana', Money.zero(), {
+      userId: 'u1',
+      username: '@ana',
+      role: 'admin',
+    });
+    const member = Participant.create('p2', 'Bruno', Money.zero(), {
+      userId: 'u2',
+      username: '@bruno',
+      role: 'member',
+    });
+
+    const trip = Trip.create({
+      id: 't1',
+      adminUserId: 'u1',
+      name: 'Rio',
+      startDate: '2026-07-01',
+      endDate: '2026-07-03',
+      totalBudget: Money.fromBrl(1500),
+      participants: [admin, member],
+      createdAt: '2026-06-01T10:00:00Z',
+    });
+
+    expect(() => trip.removeParticipant('p2', 'u2')).toThrow(ValidationError);
+
+    trip.removeParticipant('p2', 'u1');
+    expect(trip.participants).toHaveLength(1);
+  });
 });

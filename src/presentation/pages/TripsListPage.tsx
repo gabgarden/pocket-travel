@@ -3,6 +3,7 @@ import {
   Calendar,
   Download,
   KeyRound,
+  LogOut,
   Plane,
   Plus,
   Trash2,
@@ -12,6 +13,7 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
+import { AuthUser } from '../../infra/persistence/AuthStore.ts';
 import { CreateTripModal } from '../components/trip/CreateTripModal.tsx';
 import { JoinTripModal } from '../components/trip/JoinTripModal.tsx';
 import { AppButton, AppCard, InlineAlert } from '../components/ui/Primitives.tsx';
@@ -22,7 +24,15 @@ function formatBrDate(iso: string): string {
   return `${d}/${m}/${y}`;
 }
 
-export function TripsListPage({ onSelectTrip }: { onSelectTrip: (tripId: string) => void }) {
+export function TripsListPage({
+  user,
+  onLogout,
+  onSelectTrip,
+}: {
+  user: AuthUser;
+  onLogout: () => void;
+  onSelectTrip: (tripId: string) => void;
+}) {
   const {
     trips,
     loading,
@@ -30,8 +40,7 @@ export function TripsListPage({ onSelectTrip }: { onSelectTrip: (tripId: string)
     error,
     notice,
     createTrip,
-    lookupInviteCode,
-    joinTripWithPin,
+    joinTripByCode,
     deleteTrip,
     exportBackup,
     restoreBackup,
@@ -57,7 +66,10 @@ export function TripsListPage({ onSelectTrip }: { onSelectTrip: (tripId: string)
             <Wallet className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-lg font-bold tracking-tight text-slate-100">TravelSpend Free</h1>
+            <h1 className="text-base font-bold tracking-tight text-slate-100">
+              {user.name}{' '}
+              <span className="text-xs font-medium text-emerald-400">{user.username}</span>
+            </h1>
             <p className="flex items-center gap-1.5 text-xs text-slate-400">
               {isOnline ? (
                 <>
@@ -73,6 +85,15 @@ export function TripsListPage({ onSelectTrip }: { onSelectTrip: (tripId: string)
             </p>
           </div>
         </div>
+
+        <button
+          onClick={onLogout}
+          className="inline-flex items-center gap-1.5 rounded-2xl bg-slate-900 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+          title="Sair da conta"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          Sair
+        </button>
       </header>
 
       <div className="mb-4 grid grid-cols-2 gap-2.5">
@@ -105,15 +126,21 @@ export function TripsListPage({ onSelectTrip }: { onSelectTrip: (tripId: string)
         ) : (
           trips.map(({ trip, snapshot }) => {
             const pct = Math.min(100, snapshot.percentUsed);
+            const amIAdmin = trip.isAdmin(user.id);
             return (
               <AppCard key={trip.id} onClick={() => onSelectTrip(trip.id)}>
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-base font-bold text-slate-100">{trip.name}</h3>
                       <span className="rounded-lg bg-slate-800 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-emerald-400">
                         {trip.inviteCode}
                       </span>
+                      {amIAdmin && (
+                        <span className="rounded-lg bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                          ADM
+                        </span>
+                      )}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-400">
                       <span className="inline-flex items-center gap-1">
@@ -131,7 +158,7 @@ export function TripsListPage({ onSelectTrip }: { onSelectTrip: (tripId: string)
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (window.confirm(`Excluir "${trip.name}" deste aparelho?`)) {
+                      if (window.confirm(`Remover "${trip.name}" deste aparelho?`)) {
                         void deleteTrip(trip.id);
                       }
                     }}
@@ -198,8 +225,7 @@ export function TripsListPage({ onSelectTrip }: { onSelectTrip: (tripId: string)
       <JoinTripModal
         open={joinOpen}
         onClose={() => setJoinOpen(false)}
-        onLookup={lookupInviteCode}
-        onJoin={joinTripWithPin}
+        onJoin={joinTripByCode}
         onJoined={onSelectTrip}
       />
     </div>

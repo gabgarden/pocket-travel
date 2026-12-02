@@ -1,3 +1,4 @@
+import { AuthUser } from '../persistence/AuthStore.ts';
 import { PersistedTripRecord } from '../persistence/TripPersistenceMapper.ts';
 
 async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
@@ -17,44 +18,45 @@ async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 export const apiSyncClient = {
-  publishTrip(payload: {
-    trip: PersistedTripRecord;
-    creatorParticipantId: string;
-    creatorPin: string;
-  }) {
-    return requestJson<{ trip: PersistedTripRecord; token: string }>('/api/trips', {
+  register(payload: { username: string; name: string; password: string }) {
+    return requestJson<{ user: AuthUser; token: string }>('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
   },
 
-  lookupByInviteCode(inviteCode: string) {
-    return requestJson<{ trip: PersistedTripRecord }>(
-      `/api/trips/code/${encodeURIComponent(inviteCode.trim())}`
-    );
+  login(payload: { username: string; password: string }) {
+    return requestJson<{ user: AuthUser; token: string }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
 
-  authenticateProfile(
-    tripId: string,
-    payload: {
-      participantId?: string;
-      newParticipantName?: string;
-      personalBudgetCents?: number;
-      pin: string;
-    }
-  ) {
-    return requestJson<{ trip: PersistedTripRecord; participantId: string; token: string }>(
-      `/api/trips/${encodeURIComponent(tripId)}/auth`,
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }
-    );
+  listTrips(token: string) {
+    return requestJson<{ trips: PersistedTripRecord[] }>('/api/trips', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  publishTrip(token: string, trip: PersistedTripRecord) {
+    return requestJson<{ trip: PersistedTripRecord }>('/api/trips', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ trip }),
+    });
+  },
+
+  joinByInviteCode(token: string, inviteCode: string, personalBudgetCents?: number) {
+    return requestJson<{ trip: PersistedTripRecord }>('/api/trips/join', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ inviteCode, personalBudgetCents }),
+    });
   },
 
   syncTrip(
-    tripId: string,
     token: string,
+    tripId: string,
     payload: {
       participants: PersistedTripRecord['participants'];
       expenses: PersistedTripRecord['expenses'];
@@ -64,10 +66,18 @@ export const apiSyncClient = {
       `/api/trips/${encodeURIComponent(tripId)}/sync`,
       {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { Authorization: `Bearer ${token}` },
         body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  removeParticipant(token: string, tripId: string, participantId: string) {
+    return requestJson<{ trip: PersistedTripRecord }>(
+      `/api/trips/${encodeURIComponent(tripId)}/participants/${encodeURIComponent(participantId)}`,
+      {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
       }
     );
   },

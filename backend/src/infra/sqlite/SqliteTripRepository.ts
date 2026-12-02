@@ -1,10 +1,20 @@
 import { DatabaseSync } from 'node:sqlite';
 
+export interface BackendUserRow {
+  id: string;
+  username: string;
+  name: string;
+  passwordHash: string;
+  createdAt: string;
+}
+
 export interface BackendParticipantDTO {
   id: string;
+  userId?: string;
+  username?: string;
   name: string;
+  role: 'admin' | 'member';
   personalBudgetCents: number;
-  hasPin: boolean;
 }
 
 export interface BackendExpenseDTO {
@@ -24,6 +34,7 @@ export interface BackendExpenseDTO {
 export interface BackendTripDTO {
   id: string;
   inviteCode: string;
+  adminUserId?: string;
   name: string;
   startDate: string;
   endDate: string;
@@ -36,6 +47,40 @@ export interface BackendTripDTO {
 
 export class SqliteTripRepository {
   constructor(private readonly db: DatabaseSync) {}
+
+  createUser(user: BackendUserRow): void {
+    this.db
+      .prepare(
+        `INSERT INTO users (id, username, name, password_hash, created_at)
+         VALUES (?, ?, ?, ?, ?)`
+      )
+      .run(user.id, user.username, user.name, user.passwordHash, user.createdAt);
+  }
+
+  findUserByUsername(username: string): BackendUserRow | null {
+    const row = this.db
+      .prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(?)')
+      .get(username) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      username: String(row.username),
+      name: String(row.name),
+      passwordHash: String(row.password_hash),
+      createdAt: String(row.created_at),
+    };
+  }
+
+  findTripsByUserId(userId: string): BackendTripDTO[] {
+    const rows = this.db
+      .prepare(
+        `SELECT DISTINCT t.* FROM trips t
+         LEFT JOIN participants p ON p.trip_id = t.id
+         WHERE t.admin_user_id = ? OR p.user_id = ?`
+      )
+      .all(userId, userId) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.hydrateTrip(r));
+  }
 
   findById(tripId: string): BackendTripDTO | null {
     const row = this.db
@@ -53,27 +98,24 @@ export class SqliteTripRepository {
     return this.hydrateTrip(row);
   }
 
-  getParticipantPinHash(tripId: string, participantId: string): string | null {
-    const row = this.db
-      .prepare('SELECT pin_hash FROM participants WHERE id = ? AND trip_id = ?')
-      .get(participantId, tripId) as { pin_hash: string | null } | undefined;
-    return row?.pin_hash ?? null;
-  }
-
-  setParticipantPinHash(tripId: string, participantId: string, pinHash: string): void {
+  removeParticipant(tripId: string, participantId: string): void {
     this.db
-      .prepare('UPDATE participants SET pin_hash = ? WHERE id = ? AND trip_id = ?')
-      .run(pinHash, participantId, tripId);
+      .prepare('DELETE FROM participants WHERE id = ? AND trip_id = ?')
+      .run(participantId, tripId);
+    this.db
+      .prepare('UPDATE trips SET version = version + 1 WHERE id = ?')
+      .run(tripId);
   }
 
-  upsertTrip(trip: BackendTripDTO, initialPinHashes?: Map<string, string>): void {
+  upsertTrip(trip: BackendTripDTO): void {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       this.db
         .prepare(
-          `INSERT INTO trips (id, invite_code, name, start_date, end_date, total_budget_cents, version, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO trips (id, invite_code, admin_user_id, name, start_date, end_date, total_budget_cents, version, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
+             admin_user_id = COALESCE(trips.admin_user_id, excluded.admin_user_id),
              name = excluded.name,
              start_date = excluded.start_date,
              end_date = excluded.end_date,
@@ -83,6 +125,7 @@ export class SqliteTripRepository {
         .run(
           trip.id,
           trip.inviteCode.toUpperCase(),
+          trip.adminUserId ?? null,
           trip.name,
           trip.startDate,
           trip.endDate,
@@ -92,17 +135,26 @@ export class SqliteTripRepository {
         );
 
       const upsertParticipant = this.db.prepare(
-        `INSERT INTO participants (id, trip_id, name, personal_budget_cents, pin_hash)
-         VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO participants (id, trip_id, user_id, username, name, role, personal_budget_cents)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
+           user_id = COALESCE(participants.user_id, excluded.user_id),
+           username = COALESCE(participants.username, excluded.username),
            name = excluded.name,
-           personal_budget_cents = excluded.personal_budget_cents,
-           pin_hash = COALESCE(participants.pin_hash, excluded.pin_hash)`
+           role = excluded.role,
+           personal_budget_cents = excluded.personal_budget_cents`
       );
 
       for (const p of trip.participants) {
-        const pinHash = initialPinHashes?.get(p.id) ?? null;
-        upsertParticipant.run(p.id, trip.id, p.name, p.personalBudgetCents, pinHash);
+        upsertParticipant.run(
+          p.id,
+          trip.id,
+          p.userId ?? null,
+          p.username ?? null,
+          p.name,
+          p.role ?? 'member',
+          p.personalBudgetCents
+        );
       }
 
       const upsertExpense = this.db.prepare(
@@ -152,7 +204,7 @@ export class SqliteTripRepository {
   private hydrateTrip(row: Record<string, unknown>): BackendTripDTO {
     const tripId = String(row.id);
     const participantRows = this.db
-      .prepare('SELECT id, name, personal_budget_cents, pin_hash FROM participants WHERE trip_id = ?')
+      .prepare('SELECT id, user_id, username, name, role, personal_budget_cents FROM participants WHERE trip_id = ?')
       .all(tripId) as Array<Record<string, unknown>>;
 
     const expenseRows = this.db
@@ -162,6 +214,7 @@ export class SqliteTripRepository {
     return {
       id: tripId,
       inviteCode: String(row.invite_code),
+      adminUserId: row.admin_user_id ? String(row.admin_user_id) : undefined,
       name: String(row.name),
       startDate: String(row.start_date),
       endDate: String(row.end_date),
@@ -170,9 +223,11 @@ export class SqliteTripRepository {
       createdAt: String(row.created_at),
       participants: participantRows.map((p) => ({
         id: String(p.id),
+        userId: p.user_id ? String(p.user_id) : undefined,
+        username: p.username ? String(p.username) : undefined,
         name: String(p.name),
+        role: p.role === 'admin' ? 'admin' : 'member',
         personalBudgetCents: Number(p.personal_budget_cents),
-        hasPin: p.pin_hash !== null && p.pin_hash !== undefined,
       })),
       expenses: expenseRows.map((e) => ({
         id: String(e.id),

@@ -1,9 +1,10 @@
 import { openDB, IDBPDatabase } from 'idb';
 
 export const DB_NAME = 'travelspend-free-db';
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 export const STORE_TRIPS = 'trips';
 export const STORE_SESSIONS = 'sessions';
+export const STORE_AUTH = 'auth';
 
 let dbPromise: Promise<IDBPDatabase> | null = null;
 
@@ -16,6 +17,9 @@ export function getAppDb(): Promise<IDBPDatabase> {
         }
         if (!db.objectStoreNames.contains(STORE_SESSIONS)) {
           db.createObjectStore(STORE_SESSIONS, { keyPath: 'tripId' });
+        }
+        if (!db.objectStoreNames.contains(STORE_AUTH)) {
+          db.createObjectStore(STORE_AUTH, { keyPath: 'id' });
         }
       },
     });

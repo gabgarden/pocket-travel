@@ -1,7 +1,7 @@
 import { Money } from '../../domain/shared/Money.ts';
 import { ExpenseCategory } from '../../domain/trip/Category.ts';
 import { Expense } from '../../domain/trip/Expense.ts';
-import { Participant } from '../../domain/trip/Participant.ts';
+import { Participant, ParticipantRole } from '../../domain/trip/Participant.ts';
 import { Trip } from '../../domain/trip/Trip.ts';
 
 export interface PersistedExpenseSplit {
@@ -25,14 +25,17 @@ export interface PersistedExpense {
 
 export interface PersistedParticipant {
   id: string;
+  userId?: string;
+  username?: string;
   name: string;
+  role?: ParticipantRole;
   personalBudgetCents?: number;
-  hasPin?: boolean;
 }
 
 export interface PersistedTripRecord {
   id: string;
   inviteCode?: string;
+  adminUserId?: string;
   name: string;
   startDate: string;
   endDate: string;
@@ -48,15 +51,18 @@ export class TripPersistenceMapper {
     return {
       id: trip.id,
       inviteCode: trip.inviteCode,
+      adminUserId: trip.adminUserId,
       name: trip.name,
       startDate: trip.startDate,
       endDate: trip.endDate,
       totalBudgetCents: trip.totalBudget.cents,
       participants: trip.participants.map((p) => ({
         id: p.id,
+        userId: p.userId,
+        username: p.username,
         name: p.name,
+        role: p.role,
         personalBudgetCents: p.personalBudget.cents,
-        hasPin: p.hasPin,
       })),
       expenses: trip.expenses.map((e) => ({
         id: e.id,
@@ -83,9 +89,11 @@ export class TripPersistenceMapper {
     const participants = record.participants.map((p) =>
       Participant.reconstitute({
         id: p.id,
+        userId: p.userId,
+        username: p.username,
         name: p.name,
+        role: p.role ?? 'member',
         personalBudget: Money.fromCents(p.personalBudgetCents ?? 0),
-        hasPin: p.hasPin ?? false,
       })
     );
     const expenses = record.expenses.map((e) =>
@@ -110,6 +118,7 @@ export class TripPersistenceMapper {
     return Trip.reconstitute({
       id: record.id,
       inviteCode: record.inviteCode,
+      adminUserId: record.adminUserId,
       name: record.name,
       startDate: record.startDate,
       endDate: record.endDate,

@@ -5,7 +5,8 @@ import {
   UpdateExpenseInput,
   UpdateTripInput,
 } from '../../application/trip/TripUseCases.ts';
-import { sessionStore, syncManager, useCases } from '../../infra/container.ts';
+import { authStore, sessionStore, syncManager, useCases } from '../../infra/container.ts';
+import { AuthUser } from '../../infra/persistence/AuthStore.ts';
 import { TripSession } from '../../infra/persistence/SessionStore.ts';
 import { downloadTextFile } from '../utils/download.ts';
 
@@ -14,6 +15,7 @@ export type ViewScope = 'me' | 'all';
 export function useTripDashboard(tripId: string) {
   const [data, setData] = useState<TripDashboardOutput | null>(null);
   const [session, setSession] = useState<TripSession | null>(null);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [viewScope, setViewScope] = useState<ViewScope>('me');
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -28,7 +30,26 @@ export function useTripDashboard(tripId: string) {
       setLoading(true);
       setError(null);
       try {
-        const activeSession = await sessionStore.get(tripId);
+        const auth = await authStore.get();
+        setCurrentUser(auth?.user ?? null);
+
+        let activeSession = await sessionStore.get(tripId);
+        const rawDashboard = await useCases.getTripDashboard.execute(tripId);
+        const myParticipant = auth
+          ? rawDashboard.trip.findParticipantByUserId(auth.user.id)
+          : undefined;
+
+        if (myParticipant && (!activeSession || activeSession.participantId !== myParticipant.id)) {
+          activeSession = {
+            tripId,
+            participantId: myParticipant.id,
+            token: auth?.token ?? null,
+            dirty: activeSession?.dirty ?? false,
+            lastSyncedAt: activeSession?.lastSyncedAt ?? null,
+          };
+          await sessionStore.save(activeSession);
+        }
+
         setSession(activeSession);
         const activeScope = scopeOverride ?? viewScope;
         const participantId =
@@ -52,12 +73,9 @@ export function useTripDashboard(tripId: string) {
     setSyncing(true);
     setError(null);
     try {
-      const updated = await syncManager.syncTrip(tripId);
-      setSession(updated);
+      await syncManager.syncTrip(tripId);
       await refresh();
-      if (updated?.token) {
-        setNotice('Sincronizado com a nuvem!');
-      }
+      setNotice('Sincronizado com a nuvem!');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao sincronizar.');
     } finally {
@@ -220,23 +238,31 @@ export function useTripDashboard(tripId: string) {
     [data, markDirtyAndTrySync]
   );
 
-  const publishTripToCloud = useCallback(
-    async (pin: string): Promise<boolean> => {
-      if (!data) return false;
-      const creatorId = session?.participantId ?? data.trip.participants[0]!.id;
+  const removeParticipant = useCallback(
+    async (participantId: string): Promise<boolean> => {
+      if (!data || !currentUser) return false;
       setError(null);
       try {
-        const createdSession = await syncManager.publishTrip(data.trip.id, creatorId, pin);
-        setSession(createdSession);
+        if (navigator.onLine) {
+          await syncManager.removeParticipant(data.trip.id, participantId);
+        } else {
+          await useCases.removeParticipant.execute({
+            tripId: data.trip.id,
+            expectedVersion: data.trip.version,
+            participantId,
+            requesterUserId: currentUser.id,
+          });
+          await sessionStore.markDirty(data.trip.id);
+        }
         await refresh();
-        setNotice(`Publicado na nuvem! Código de convite: ${data.trip.inviteCode}`);
+        setNotice('Participante removido da viagem.');
         return true;
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Erro ao publicar viagem.');
+        setError(err instanceof Error ? err.message : 'Erro ao remover participante.');
         return false;
       }
     },
-    [data, session, refresh]
+    [data, currentUser, refresh]
   );
 
   const exportCsv = useCallback(async () => {
@@ -256,9 +282,13 @@ export function useTripDashboard(tripId: string) {
     setNotice(null);
   }, []);
 
+  const isAdmin = Boolean(currentUser && data?.trip.isAdmin(currentUser.id));
+
   return {
     data,
     session,
+    currentUser,
+    isAdmin,
     viewScope,
     setViewScope,
     loading,
@@ -274,7 +304,7 @@ export function useTripDashboard(tripId: string) {
     updateTrip,
     updateMyBudget,
     addParticipant,
-    publishTripToCloud,
+    removeParticipant,
     exportCsv,
     clearFeedback,
   };

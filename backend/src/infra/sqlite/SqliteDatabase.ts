@@ -13,9 +13,18 @@ export function openSqliteDatabase(dbPath: string): DatabaseSync {
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
 
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      username TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS trips (
       id TEXT PRIMARY KEY,
       invite_code TEXT NOT NULL UNIQUE,
+      admin_user_id TEXT,
       name TEXT NOT NULL,
       start_date TEXT NOT NULL,
       end_date TEXT NOT NULL,
@@ -27,7 +36,10 @@ export function openSqliteDatabase(dbPath: string): DatabaseSync {
     CREATE TABLE IF NOT EXISTS participants (
       id TEXT PRIMARY KEY,
       trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+      user_id TEXT,
+      username TEXT,
       name TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'member',
       personal_budget_cents INTEGER NOT NULL DEFAULT 0,
       pin_hash TEXT
     );
@@ -48,5 +60,18 @@ export function openSqliteDatabase(dbPath: string): DatabaseSync {
     );
   `);
 
+  // Safe idempotent column migrations for existing Coolify SQLite volumes
+  ensureColumn(db, 'trips', 'admin_user_id', 'TEXT');
+  ensureColumn(db, 'participants', 'user_id', 'TEXT');
+  ensureColumn(db, 'participants', 'username', 'TEXT');
+  ensureColumn(db, 'participants', 'role', "TEXT NOT NULL DEFAULT 'member'");
+
   return db;
+}
+
+function ensureColumn(db: DatabaseSync, table: string, column: string, definition: string): void {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
 }
