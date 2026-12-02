@@ -34,7 +34,7 @@ export function AuthPage({ error, onClearError, onLogin, onRegister }: AuthPageP
           <Wallet className="h-7 w-7" />
         </div>
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-100">
-          Pocket Travel
+          Pocket Travel App
         </h1>
         <p className="mt-1 text-sm text-slate-400">
           Controle de gastos de viagem em grupo • Offline & Sync

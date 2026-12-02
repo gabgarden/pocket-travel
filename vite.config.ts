@@ -12,8 +12,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: 'TravelSpend Free - Gastos de Viagem',
-        short_name: 'TravelSpend',
+        name: 'Pocket Travel App - Gastos de Viagem',
+        short_name: 'Pocket Travel App',
         description: 'Controle de gastos e divisão de despesas de viagem 100% offline e gratuito.',
         theme_color: '#0f172a',
         background_color: '#0f172a',
