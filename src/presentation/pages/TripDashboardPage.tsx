@@ -526,12 +526,43 @@ export function TripDashboardPage({
                 const myShare = session?.participantId
                   ? expense.getShareForParticipant(session.participantId)
                   : null;
+                const isShared = expense.isSharedWithGroup();
+                const isFromOthersSplit =
+                  viewScope === 'me' &&
+                  Boolean(session?.participantId) &&
+                  isShared &&
+                  expense.paidByParticipantId !== session?.participantId;
+                const isMySplit =
+                  viewScope === 'me' &&
+                  Boolean(session?.participantId) &&
+                  isShared &&
+                  expense.paidByParticipantId === session?.participantId;
+
                 return (
-                  <AppCard key={expense.id} className="p-3.5">
+                  <AppCard
+                    key={expense.id}
+                    className={`p-3.5 ${
+                      isFromOthersSplit
+                        ? 'border-l-4 border-l-pink-500 bg-pink-500/[0.03] dark:bg-pink-500/[0.06]'
+                        : isMySplit
+                          ? 'border-l-4 border-l-zinc-400 dark:border-l-zinc-600'
+                          : ''
+                    }`}
+                  >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <CategoryBadge category={expense.category} />
+                          {isFromOthersSplit && (
+                            <span className="rounded-full bg-pink-500/15 px-2 py-0.5 text-[10px] font-semibold text-pink-600 dark:text-pink-300">
+                              Raxa • {participantMap.get(expense.paidByParticipantId) ?? 'Grupo'}
+                            </span>
+                          )}
+                          {isMySplit && (
+                            <span className="rounded-full bg-zinc-200/80 px-2 py-0.5 text-[10px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                              Raxa • Você pagou
+                            </span>
+                          )}
                           {expense.isPlanned() && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-pink-500/10 px-2 py-0.5 text-[10px] font-semibold text-pink-600 dark:text-pink-300">
                               <Clock className="h-3 w-3" />
@@ -546,8 +577,13 @@ export function TripDashboardPage({
                           {expense.description}
                         </p>
                         <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                          {participantMap.get(expense.paidByParticipantId) ?? '—'}
-                          {expense.splits.length > 1 && myShare && myShare.isPositive()
+                          {isFromOthersSplit
+                            ? `Total da conta: ${expense.amount.formatBrl()}`
+                            : participantMap.get(expense.paidByParticipantId) ?? '—'}
+                          {!isFromOthersSplit &&
+                          expense.splits.length > 1 &&
+                          myShare &&
+                          myShare.isPositive()
                             ? ` • Sua parte: ${myShare.formatBrl()}`
                             : ''}
                           {expense.note ? ` • ${expense.note}` : ''}
@@ -556,7 +592,9 @@ export function TripDashboardPage({
 
                       <div className="flex flex-col items-end gap-2">
                         <span className="text-sm font-bold text-zinc-950 dark:text-zinc-50">
-                          {expense.amount.formatBrl()}
+                          {isFromOthersSplit && myShare && myShare.isPositive()
+                            ? myShare.formatBrl()
+                            : expense.amount.formatBrl()}
                         </span>
                         <div className="flex items-center gap-1">
                           <button
