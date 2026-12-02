@@ -282,65 +282,152 @@ export function TripDashboardPage({
             </div>
           )}
 
-          <AppCard>
-            <div className="flex items-baseline justify-between">
-              <div>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                  {viewScope === 'me' ? 'Meu Total' : 'Total do Grupo'}
-                </span>
-                <p className="text-2xl font-extrabold text-zinc-950 dark:text-zinc-50">
-                  {snapshot.totalSpent.formatBrl()}
-                </p>
-                {snapshot.plannedTotal.isPositive() && (
-                  <p className="mt-0.5 text-[11px] font-medium text-pink-500">
-                    Inclui {snapshot.plannedTotal.formatBrl()} previstos
+          {viewScope === 'me' ? (
+            <AppCard>
+              <div className="flex items-baseline justify-between">
+                <div>
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">Meu Total</span>
+                  <p className="text-2xl font-extrabold text-zinc-950 dark:text-zinc-50">
+                    {snapshot.totalSpent.formatBrl()}
                   </p>
-                )}
+                  {snapshot.plannedTotal.isPositive() && (
+                    <p className="mt-0.5 text-[11px] font-medium text-pink-500">
+                      Inclui {snapshot.plannedTotal.formatBrl()} previstos
+                    </p>
+                  )}
+                </div>
+                <div className="text-right">
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">Limite</span>
+                  <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
+                    {snapshot.totalBudget.formatBrl()}
+                  </p>
+                </div>
               </div>
-              <div className="text-right">
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">Limite</span>
-                <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-                  {snapshot.totalBudget.formatBrl()}
-                </p>
-              </div>
-            </div>
 
-            <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-              <div
-                className={`h-full rounded-full transition-all ${
-                  snapshot.isOverBudget ? 'bg-rose-600' : 'bg-pink-500'
-                }`}
-                style={{ width: `${Math.min(100, snapshot.percentUsed)}%` }}
-              />
-            </div>
-
-            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-zinc-100 pt-3 text-center dark:border-zinc-800">
-              <div>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  {snapshot.isOverBudget ? 'Excedido' : 'Restante'}
-                </p>
-                <p
-                  className={`text-xs font-bold ${
-                    snapshot.isOverBudget ? 'text-rose-500' : 'text-pink-500'
+              <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    snapshot.isOverBudget ? 'bg-rose-600' : 'bg-pink-500'
                   }`}
+                  style={{ width: `${Math.min(100, snapshot.percentUsed)}%` }}
+                />
+              </div>
+
+              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-zinc-100 pt-3 text-center dark:border-zinc-800">
+                <div>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {snapshot.isOverBudget ? 'Excedido' : 'Restante'}
+                  </p>
+                  <p
+                    className={`text-xs font-bold ${
+                      snapshot.isOverBudget ? 'text-rose-500' : 'text-pink-500'
+                    }`}
+                  >
+                    {snapshot.remainingBudget.abs().formatBrl()}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Diário Restante</p>
+                  <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                    {snapshot.remainingDailyBudget.formatBrl()}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Média / Dia</p>
+                  <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                    {snapshot.averageDailySpent.formatBrl()}
+                  </p>
+                </div>
+              </div>
+            </AppCard>
+          ) : (
+            <AppCard className="space-y-3.5">
+              <div className="flex items-baseline justify-between">
+                <div>
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Total Compartilhado
+                  </span>
+                  <p className="text-2xl font-extrabold text-zinc-950 dark:text-zinc-50">
+                    {snapshot.totalSpent.formatBrl()}
+                  </p>
+                  {snapshot.plannedTotal.isPositive() && (
+                    <p className="mt-0.5 text-[11px] font-medium text-pink-500">
+                      Inclui {snapshot.plannedTotal.formatBrl()} previstos
+                    </p>
+                  )}
+                </div>
+                <span className="rounded-full bg-zinc-100 px-2.5 py-1 text-[11px] font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                  {snapshot.sharedExpenseCount} gasto(s)
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 border-t border-zinc-100 pt-3 text-center dark:border-zinc-800">
+                <div className="min-w-0">
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Mais pagou</p>
+                  <p className="truncate text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                    {snapshot.payerBreakdown[0]?.name ?? '—'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Média / Pessoa</p>
+                  <p className="text-xs font-bold text-pink-500">
+                    {snapshot.averagePerParticipant.formatBrl()}
+                  </p>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Top Categoria</p>
+                  <p className="truncate text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                    {snapshot.byCategory[0]
+                      ? `${snapshot.byCategory[0].label} (${snapshot.byCategory[0].percentage}%)`
+                      : '—'}
+                  </p>
+                </div>
+              </div>
+
+              {snapshot.payerBreakdown.length > 0 && (
+                <div className="space-y-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                    Quem pagou quanto
+                  </p>
+                  <div className="space-y-1.5">
+                    {snapshot.payerBreakdown.map((payer) => (
+                      <div key={payer.participantId} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-medium text-zinc-800 dark:text-zinc-200">
+                            {payer.name}
+                          </span>
+                          <span className="text-zinc-600 dark:text-zinc-300">
+                            {payer.amount.formatBrl()} ({payer.percentage}%)
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                          <div
+                            className="h-full rounded-full bg-pink-500"
+                            style={{ width: `${payer.percentage}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {settlements.transfers.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setTab('divisao')}
+                  className="flex w-full items-center justify-between rounded-2xl bg-pink-500/10 px-3.5 py-2.5 text-xs font-semibold text-pink-600 transition hover:bg-pink-500/15 dark:text-pink-300"
                 >
-                  {snapshot.remainingBudget.abs().formatBrl()}
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Diário Restante</p>
-                <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                  {snapshot.remainingDailyBudget.formatBrl()}
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Média / Dia</p>
-                <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                  {snapshot.averageDailySpent.formatBrl()}
-                </p>
-              </div>
-            </div>
-          </AppCard>
+                  <span>
+                    {settlements.transfers.length} acerto(s) pendente(s) no grupo
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    Ver Divisão <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
+                </button>
+              )}
+            </AppCard>
+          )}
 
           {snapshot.byCategory.length > 0 && (
             <AppCard>

@@ -16,6 +16,13 @@ export interface DailySpendItem {
   readonly amount: Money;
 }
 
+export interface PayerShareItem {
+  readonly participantId: string;
+  readonly name: string;
+  readonly amount: Money;
+  readonly percentage: number;
+}
+
 export interface TripBudgetSnapshot {
   readonly totalBudget: Money;
   readonly totalSpent: Money;
@@ -30,6 +37,9 @@ export interface TripBudgetSnapshot {
   readonly plannedDailyBudget: Money;
   readonly remainingDailyBudget: Money;
   readonly averageDailySpent: Money;
+  readonly sharedExpenseCount: number;
+  readonly averagePerParticipant: Money;
+  readonly payerBreakdown: readonly PayerShareItem[];
   readonly byCategory: readonly CategoryBreakdownItem[];
   readonly byDay: readonly DailySpendItem[];
 }
@@ -49,8 +59,10 @@ export class BudgetSnapshotService {
     let totalSpentCents = 0;
     let plannedCents = 0;
     let completedCents = 0;
+    let sharedExpenseCount = 0;
     const categoryCents = new Map<ExpenseCategory, number>();
     const dayCents = new Map<IsoDate, number>();
+    const payerCents = new Map<string, number>();
 
     for (const cat of EXPENSE_CATEGORIES) {
       categoryCents.set(cat.id, 0);
@@ -64,6 +76,7 @@ export class BudgetSnapshotService {
       const cents = relevantMoney.cents;
       if (cents <= 0) continue;
 
+      sharedExpenseCount += 1;
       totalSpentCents += cents;
       if (expense.isPlanned()) {
         plannedCents += cents;
@@ -72,6 +85,10 @@ export class BudgetSnapshotService {
       }
       categoryCents.set(expense.category, (categoryCents.get(expense.category) ?? 0) + cents);
       dayCents.set(expense.date, (dayCents.get(expense.date) ?? 0) + cents);
+      payerCents.set(
+        expense.paidByParticipantId,
+        (payerCents.get(expense.paidByParticipantId) ?? 0) + cents
+      );
     }
 
     const participant = participantId
@@ -125,6 +142,22 @@ export class BudgetSnapshotService {
         amount: Money.fromCents(cents),
       }));
 
+    const participantCount = Math.max(1, trip.participants.length);
+    const averagePerParticipant = Money.fromCents(Math.round(totalSpentCents / participantCount));
+    const payerBreakdown: PayerShareItem[] = trip.participants
+      .map((p) => {
+        const paid = payerCents.get(p.id) ?? 0;
+        const pct = totalSpentCents > 0 ? Math.round((paid / totalSpentCents) * 1000) / 10 : 0;
+        return {
+          participantId: p.id,
+          name: p.name,
+          amount: Money.fromCents(paid),
+          percentage: pct,
+        };
+      })
+      .filter((item) => item.amount.isPositive())
+      .sort((a, b) => b.amount.cents - a.amount.cents);
+
     return {
       totalBudget,
       totalSpent,
@@ -139,6 +172,9 @@ export class BudgetSnapshotService {
       plannedDailyBudget,
       remainingDailyBudget,
       averageDailySpent,
+      sharedExpenseCount,
+      averagePerParticipant,
+      payerBreakdown,
       byCategory,
       byDay,
     };

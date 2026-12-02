@@ -125,5 +125,8 @@ describe('BudgetSnapshotService', () => {
     // e1 (Almoço R$ 100) is solo paid by p1 for p1; e2 (Uber R$ 50) is shared p1+p2
     const groupSnapshot = BudgetSnapshotService.compute(trip, '2026-08-02', undefined, true);
     expect(groupSnapshot.totalSpent.brl).toBe(50);
+    expect(groupSnapshot.sharedExpenseCount).toBe(1);
+    expect(groupSnapshot.averagePerParticipant.brl).toBe(25);
+    expect(groupSnapshot.payerBreakdown[0]?.name).toBe('Eu');
   });
 });
