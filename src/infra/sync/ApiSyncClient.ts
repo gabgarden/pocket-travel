@@ -60,6 +60,7 @@ export const apiSyncClient = {
     payload: {
       participants: PersistedTripRecord['participants'];
       expenses: PersistedTripRecord['expenses'];
+      settlements?: PersistedTripRecord['settlements'];
     }
   ) {
     return requestJson<{ trip: PersistedTripRecord }>(

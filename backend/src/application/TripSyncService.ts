@@ -9,6 +9,7 @@ import {
 import {
   BackendExpenseDTO,
   BackendParticipantDTO,
+  BackendSettlementDTO,
   BackendTripDTO,
   SqliteTripRepository,
 } from '../infra/sqlite/SqliteTripRepository.js';
@@ -148,6 +149,7 @@ export class TripSyncService {
     user: UserClaims;
     participants: BackendParticipantDTO[];
     expenses: BackendExpenseDTO[];
+    settlements?: BackendSettlementDTO[];
   }): BackendTripDTO {
     const current = this.repo.findById(input.tripId);
     if (!current) {
@@ -180,6 +182,7 @@ export class TripSyncService {
       ...current,
       participants: mergedParticipants,
       expenses: input.expenses,
+      settlements: input.settlements ?? [],
       version: current.version + 1,
     });
 

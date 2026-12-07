@@ -92,6 +92,7 @@ app.post('/api/trips/:tripId/sync', (req, res, next) => {
       user,
       participants: Array.isArray(req.body?.participants) ? req.body.participants : [],
       expenses: Array.isArray(req.body?.expenses) ? req.body.expenses : [],
+      settlements: Array.isArray(req.body?.settlements) ? req.body.settlements : [],
     });
     res.json({ trip });
   } catch (err) {

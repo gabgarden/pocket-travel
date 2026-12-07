@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Money } from '../../src/domain/shared/Money.ts';
 import { Expense } from '../../src/domain/trip/Expense.ts';
 import { Participant } from '../../src/domain/trip/Participant.ts';
+import { Settlement } from '../../src/domain/trip/Settlement.ts';
 import { DebtSettlementService } from '../../src/domain/trip/services/DebtSettlementService.ts';
 import { Trip } from '../../src/domain/trip/Trip.ts';
 
@@ -55,5 +56,22 @@ describe('DebtSettlementService', () => {
       toParticipantId: 'p1',
     });
     expect(report.transfers[0]?.amount.cents).toBe(15000);
+    expect(report.transfers[0]?.breakdown).toHaveLength(1);
+
+    // Partial settlement of R$ 50,00 from Carla (p3) to Ana (p1)
+    trip.addSettlement(
+      Settlement.create({
+        id: 's1',
+        fromParticipantId: 'p3',
+        toParticipantId: 'p1',
+        amount: Money.fromBrl(50),
+        date: '2026-09-03',
+        note: 'Pix parcial',
+      })
+    );
+
+    const afterPartial = DebtSettlementService.calculate(trip);
+    expect(afterPartial.transfers[0]?.amount.brl).toBe(100);
+    expect(afterPartial.transfers[0]?.breakdown).toHaveLength(2);
   });
 });

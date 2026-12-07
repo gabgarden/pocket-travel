@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   AddExpenseInput,
+  RecordSettlementInput,
   TripDashboardOutput,
   UpdateExpenseInput,
   UpdateTripInput,
@@ -174,6 +175,51 @@ export function useTripDashboard(tripId: string) {
     [data, markDirtyAndTrySync]
   );
 
+  const recordSettlement = useCallback(
+    async (
+      input: Omit<RecordSettlementInput, 'tripId' | 'expectedVersion' | 'createdByParticipantId'>
+    ): Promise<boolean> => {
+      if (!data) return false;
+      setError(null);
+      try {
+        await useCases.recordSettlement.execute({
+          ...input,
+          createdByParticipantId: session?.participantId ?? input.toParticipantId,
+          tripId: data.trip.id,
+          expectedVersion: data.trip.version,
+        });
+        await markDirtyAndTrySync();
+        setNotice('Acerto registrado!');
+        return true;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao registrar acerto.');
+        return false;
+      }
+    },
+    [data, session, markDirtyAndTrySync]
+  );
+
+  const deleteSettlement = useCallback(
+    async (settlementId: string): Promise<boolean> => {
+      if (!data) return false;
+      setError(null);
+      try {
+        await useCases.deleteSettlement.execute({
+          tripId: data.trip.id,
+          settlementId,
+          expectedVersion: data.trip.version,
+        });
+        await markDirtyAndTrySync();
+        setNotice('Acerto removido.');
+        return true;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao remover acerto.');
+        return false;
+      }
+    },
+    [data, markDirtyAndTrySync]
+  );
+
   const updateTrip = useCallback(
     async (input: Omit<UpdateTripInput, 'tripId' | 'expectedVersion'>): Promise<boolean> => {
       if (!data) return false;
@@ -301,6 +347,8 @@ export function useTripDashboard(tripId: string) {
     addExpense,
     updateExpense,
     deleteExpense,
+    recordSettlement,
+    deleteSettlement,
     updateTrip,
     updateMyBudget,
     addParticipant,

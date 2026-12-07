@@ -1,3 +1,4 @@
+import { IsoDate } from '../../shared/Clock.ts';
 import { Money } from '../../shared/Money.ts';
 import { Trip } from '../Trip.ts';
 
@@ -6,7 +7,17 @@ export interface ParticipantBalance {
   readonly name: string;
   readonly totalPaid: Money;
   readonly totalOwed: Money;
+  readonly settledSent: Money;
+  readonly settledReceived: Money;
   readonly netBalance: Money; // positive = should receive, negative = should pay
+}
+
+export interface TransferBreakdownItem {
+  readonly id: string;
+  readonly date: IsoDate;
+  readonly description: string;
+  readonly amount: Money; // positive = from owes to; negative = offset (to owes from or already settled)
+  readonly kind: 'expense_owed' | 'expense_offset' | 'settlement_offset';
 }
 
 export interface SettlementTransfer {
@@ -15,6 +26,7 @@ export interface SettlementTransfer {
   readonly toParticipantId: string;
   readonly toName: string;
   readonly amount: Money;
+  readonly breakdown: readonly TransferBreakdownItem[];
 }
 
 export interface TripSettlementReport {
@@ -26,10 +38,14 @@ export class DebtSettlementService {
   static calculate(trip: Trip): TripSettlementReport {
     const paidCents = new Map<string, number>();
     const owedCents = new Map<string, number>();
+    const settledSentCents = new Map<string, number>();
+    const settledReceivedCents = new Map<string, number>();
 
     for (const p of trip.participants) {
       paidCents.set(p.id, 0);
       owedCents.set(p.id, 0);
+      settledSentCents.set(p.id, 0);
+      settledReceivedCents.set(p.id, 0);
     }
 
     for (const expense of trip.activeExpenses) {
@@ -46,15 +62,30 @@ export class DebtSettlementService {
       }
     }
 
+    for (const settlement of trip.activeSettlements) {
+      settledSentCents.set(
+        settlement.fromParticipantId,
+        (settledSentCents.get(settlement.fromParticipantId) ?? 0) + settlement.amount.cents
+      );
+      settledReceivedCents.set(
+        settlement.toParticipantId,
+        (settledReceivedCents.get(settlement.toParticipantId) ?? 0) + settlement.amount.cents
+      );
+    }
+
     const balances: ParticipantBalance[] = trip.participants.map((p) => {
       const paid = paidCents.get(p.id) ?? 0;
       const owed = owedCents.get(p.id) ?? 0;
+      const sent = settledSentCents.get(p.id) ?? 0;
+      const received = settledReceivedCents.get(p.id) ?? 0;
       return {
         participantId: p.id,
         name: p.name,
         totalPaid: Money.fromCents(paid),
         totalOwed: Money.fromCents(owed),
-        netBalance: Money.fromCents(paid - owed),
+        settledSent: Money.fromCents(sent),
+        settledReceived: Money.fromCents(received),
+        netBalance: Money.fromCents(paid - owed + sent - received),
       };
     });
 
@@ -84,6 +115,7 @@ export class DebtSettlementService {
           toParticipantId: creditor.id,
           toName: creditor.name,
           amount: Money.fromCents(transferCents),
+          breakdown: buildPairBreakdown(trip, debtor.id, creditor.id),
         });
       }
 
@@ -96,4 +128,66 @@ export class DebtSettlementService {
 
     return { balances, transfers };
   }
+}
+
+function buildPairBreakdown(
+  trip: Trip,
+  fromId: string,
+  toId: string
+): TransferBreakdownItem[] {
+  const items: TransferBreakdownItem[] = [];
+
+  for (const expense of trip.activeExpenses) {
+    if (expense.isPlanned()) continue;
+
+    // Creditor (toId) paid, Debtor (fromId) has a share -> positive owed
+    if (expense.paidByParticipantId === toId) {
+      const share = expense.getShareForParticipant(fromId);
+      if (share.isPositive()) {
+        items.push({
+          id: expense.id,
+          date: expense.date,
+          description: expense.description,
+          amount: share,
+          kind: 'expense_owed',
+        });
+      }
+    }
+
+    // Debtor (fromId) paid, Creditor (toId) has a share -> offset
+    if (expense.paidByParticipantId === fromId) {
+      const share = expense.getShareForParticipant(toId);
+      if (share.isPositive()) {
+        items.push({
+          id: expense.id,
+          date: expense.date,
+          description: expense.description,
+          amount: Money.fromCents(-share.cents),
+          kind: 'expense_offset',
+        });
+      }
+    }
+  }
+
+  for (const s of trip.activeSettlements) {
+    if (s.fromParticipantId === fromId && s.toParticipantId === toId) {
+      items.push({
+        id: s.id,
+        date: s.date,
+        description: s.note ? `Acerto (${s.note})` : 'Acerto realizado',
+        amount: Money.fromCents(-s.amount.cents),
+        kind: 'settlement_offset',
+      });
+    } else if (s.fromParticipantId === toId && s.toParticipantId === fromId) {
+      items.push({
+        id: s.id,
+        date: s.date,
+        description: s.note ? `Acerto recebido (${s.note})` : 'Acerto recebido',
+        amount: s.amount,
+        kind: 'settlement_offset',
+      });
+    }
+  }
+
+  return items.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }

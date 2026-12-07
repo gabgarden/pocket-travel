@@ -59,6 +59,20 @@ export function openSqliteDatabase(dbPath: string): DatabaseSync {
       updated_at TEXT NOT NULL,
       deleted_at TEXT
     );
+
+    CREATE TABLE IF NOT EXISTS settlements (
+      id TEXT PRIMARY KEY,
+      trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+      from_participant_id TEXT NOT NULL,
+      to_participant_id TEXT NOT NULL,
+      amount_cents INTEGER NOT NULL,
+      date TEXT NOT NULL,
+      related_expense_id TEXT,
+      note TEXT NOT NULL DEFAULT '',
+      created_by_participant_id TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT
+    );
   `);
 
   // Safe idempotent column migrations for existing Coolify SQLite volumes

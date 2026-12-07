@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Copy,
   Download,
@@ -16,8 +18,10 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { Expense, ExpenseStatus } from '../../domain/trip/Expense.ts';
+import { SettlementTransfer } from '../../domain/trip/services/DebtSettlementService.ts';
 import { CategoryBadge } from '../components/trip/CategoryBadge.tsx';
 import { ExpenseFormModal } from '../components/trip/ExpenseFormModal.tsx';
+import { SettleDebtModal } from '../components/trip/SettleDebtModal.tsx';
 import { AppButton, AppCard, AppInput, InlineAlert } from '../components/ui/Primitives.tsx';
 import { ThemeSwitch } from '../components/ui/ThemeSwitch.tsx';
 import { ThemeMode } from '../hooks/useTheme.ts';
@@ -57,6 +61,8 @@ export function TripDashboardPage({
     addExpense,
     updateExpense,
     deleteExpense,
+    recordSettlement,
+    deleteSettlement,
     updateTrip,
     updateMyBudget,
     addParticipant,
@@ -69,6 +75,8 @@ export function TripDashboardPage({
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [confirmPlannedMode, setConfirmPlannedMode] = useState(false);
+  const [expandedTransferKey, setExpandedTransferKey] = useState<string | null>(null);
+  const [settlingTransfer, setSettlingTransfer] = useState<SettlementTransfer | null>(null);
   const [newPersonName, setNewPersonName] = useState('');
 
   // Edit trip & personal budget state
@@ -695,22 +703,144 @@ export function TripDashboardPage({
               </div>
             ) : (
               <div className="space-y-2.5">
-                {settlements.transfers.map((t, idx) => (
-                  <div
-                    key={`${t.fromParticipantId}-${t.toParticipantId}-${idx}`}
-                    className="flex items-center justify-between rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-sm dark:border-zinc-800 dark:bg-zinc-950"
-                  >
-                    <div className="flex items-center gap-2 font-medium text-zinc-900 dark:text-zinc-100">
-                      <span>{t.fromName}</span>
-                      <ArrowRight className="h-4 w-4 text-pink-500" />
-                      <span>{t.toName}</span>
+                {settlements.transfers.map((t) => {
+                  const key = `${t.fromParticipantId}-${t.toParticipantId}`;
+                  const isExpanded = expandedTransferKey === key;
+                  const canSettle = session?.participantId === t.toParticipantId;
+
+                  return (
+                    <div
+                      key={key}
+                      className="rounded-2xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-sm">
+                        <div className="flex items-center gap-1.5 font-medium text-zinc-900 dark:text-zinc-100">
+                          <span>{t.fromName}</span>
+                          <ArrowRight className="h-4 w-4 text-pink-500" />
+                          <span>{t.toName}</span>
+                        </div>
+                        <span className="font-bold text-pink-500">{t.amount.formatBrl()}</span>
+                      </div>
+
+                      <div className="mt-2.5 flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedTransferKey(isExpanded ? null : key)
+                          }
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                        >
+                          {isExpanded ? (
+                            <>
+                              Ocultar detalhes <ChevronUp className="h-3.5 w-3.5" />
+                            </>
+                          ) : (
+                            <>
+                              Ver detalhes <ChevronDown className="h-3.5 w-3.5" />
+                            </>
+                          )}
+                        </button>
+
+                        {canSettle && (
+                          <button
+                            type="button"
+                            onClick={() => setSettlingTransfer(t)}
+                            className="inline-flex items-center gap-1 rounded-xl bg-pink-500 px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-pink-600"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Acertar
+                          </button>
+                        )}
+                      </div>
+
+                      {isExpanded && (
+                        <div className="mt-2.5 space-y-1.5 border-t border-zinc-200/80 pt-2.5 dark:border-zinc-800">
+                          {t.breakdown.length === 0 ? (
+                            <p className="text-[11px] text-zinc-400">
+                              Compensação indireta entre saldos do grupo.
+                            </p>
+                          ) : (
+                            t.breakdown.map((item) => (
+                              <div
+                                key={`${item.id}-${item.kind}`}
+                                className="flex items-center justify-between text-[11px]"
+                              >
+                                <span className="truncate pr-2 text-zinc-600 dark:text-zinc-400">
+                                  {formatBrDate(item.date)} • {item.description}
+                                </span>
+                                <span
+                                  className={`shrink-0 font-semibold ${
+                                    item.amount.isNegative()
+                                      ? 'text-emerald-600 dark:text-emerald-400'
+                                      : 'text-zinc-900 dark:text-zinc-100'
+                                  }`}
+                                >
+                                  {item.amount.isPositive() ? '+' : ''}
+                                  {item.amount.formatBrl()}
+                                </span>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      )}
                     </div>
-                    <span className="font-bold text-pink-500">{t.amount.formatBrl()}</span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </AppCard>
+
+          {trip.activeSettlements.length > 0 && (
+            <AppCard>
+              <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Acertos Realizados ({trip.activeSettlements.length})
+              </h2>
+              <div className="space-y-2">
+                {[...trip.activeSettlements]
+                  .sort((a, b) => (a.date < b.date ? 1 : -1))
+                  .map((s) => {
+                    const canUndo =
+                      isAdmin || session?.participantId === s.toParticipantId;
+                    return (
+                      <div
+                        key={s.id}
+                        className="flex items-center justify-between rounded-2xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-950"
+                      >
+                        <div className="min-w-0 pr-2">
+                          <p className="font-semibold text-zinc-900 dark:text-zinc-100">
+                            {participantMap.get(s.fromParticipantId) ?? '—'} →{' '}
+                            {participantMap.get(s.toParticipantId) ?? '—'}
+                          </p>
+                          <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                            {formatBrDate(s.date)}
+                            {s.note ? ` • ${s.note}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-pink-500">
+                            {s.amount.formatBrl()}
+                          </span>
+                          {canUndo && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm('Desfazer este acerto?')) {
+                                  void deleteSettlement(s.id);
+                                }
+                              }}
+                              className="rounded-lg p-1 text-zinc-400 hover:text-rose-500"
+                              aria-label="Desfazer acerto"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            </AppCard>
+          )}
 
           <AppCard>
             <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
@@ -728,6 +858,12 @@ export function TripDashboardPage({
                     </p>
                     <p className="text-xs text-zinc-500 dark:text-zinc-400">
                       Pagou {b.totalPaid.formatBrl()} • Parte {b.totalOwed.formatBrl()}
+                      {b.settledSent.isPositive()
+                        ? ` • Acertou +${b.settledSent.formatBrl()}`
+                        : ''}
+                      {b.settledReceived.isPositive()
+                        ? ` • Recebeu -${b.settledReceived.formatBrl()}`
+                        : ''}
                     </p>
                   </div>
                   <span
@@ -918,6 +1054,13 @@ export function TripDashboardPage({
           setConfirmPlannedMode(false);
         }}
         onSubmit={handleSaveExpense}
+      />
+
+      <SettleDebtModal
+        open={Boolean(settlingTransfer)}
+        transfer={settlingTransfer}
+        onClose={() => setSettlingTransfer(null)}
+        onConfirm={recordSettlement}
       />
     </div>
   );

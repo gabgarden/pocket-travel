@@ -32,6 +32,19 @@ export interface BackendExpenseDTO {
   deletedAt: string | null;
 }
 
+export interface BackendSettlementDTO {
+  id: string;
+  fromParticipantId: string;
+  toParticipantId: string;
+  amountCents: number;
+  date: string;
+  relatedExpenseId: string | null;
+  note: string;
+  createdByParticipantId: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
 export interface BackendTripDTO {
   id: string;
   inviteCode: string;
@@ -42,6 +55,7 @@ export interface BackendTripDTO {
   totalBudgetCents: number;
   participants: BackendParticipantDTO[];
   expenses: BackendExpenseDTO[];
+  settlements?: BackendSettlementDTO[];
   version: number;
   createdAt: string;
 }
@@ -197,6 +211,38 @@ export class SqliteTripRepository {
         );
       }
 
+      const upsertSettlement = this.db.prepare(
+        `INSERT INTO settlements (
+           id, trip_id, from_participant_id, to_participant_id, amount_cents,
+           date, related_expense_id, note, created_by_participant_id, updated_at, deleted_at
+         )
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           amount_cents = excluded.amount_cents,
+           date = excluded.date,
+           related_expense_id = excluded.related_expense_id,
+           note = excluded.note,
+           updated_at = excluded.updated_at,
+           deleted_at = excluded.deleted_at
+         WHERE excluded.updated_at >= settlements.updated_at`
+      );
+
+      for (const s of trip.settlements ?? []) {
+        upsertSettlement.run(
+          s.id,
+          trip.id,
+          s.fromParticipantId,
+          s.toParticipantId,
+          s.amountCents,
+          s.date,
+          s.relatedExpenseId,
+          s.note,
+          s.createdByParticipantId,
+          s.updatedAt,
+          s.deletedAt
+        );
+      }
+
       this.db.exec('COMMIT');
     } catch (err) {
       this.db.exec('ROLLBACK');
@@ -212,6 +258,10 @@ export class SqliteTripRepository {
 
     const expenseRows = this.db
       .prepare('SELECT * FROM expenses WHERE trip_id = ?')
+      .all(tripId) as Array<Record<string, unknown>>;
+
+    const settlementRows = this.db
+      .prepare('SELECT * FROM settlements WHERE trip_id = ?')
       .all(tripId) as Array<Record<string, unknown>>;
 
     return {
@@ -248,6 +298,18 @@ export class SqliteTripRepository {
         note: String(e.note ?? ''),
         updatedAt: String(e.updated_at),
         deletedAt: e.deleted_at ? String(e.deleted_at) : null,
+      })),
+      settlements: settlementRows.map((s) => ({
+        id: String(s.id),
+        fromParticipantId: String(s.from_participant_id),
+        toParticipantId: String(s.to_participant_id),
+        amountCents: Number(s.amount_cents),
+        date: String(s.date),
+        relatedExpenseId: s.related_expense_id ? String(s.related_expense_id) : null,
+        note: String(s.note ?? ''),
+        createdByParticipantId: String(s.created_by_participant_id),
+        updatedAt: String(s.updated_at),
+        deletedAt: s.deleted_at ? String(s.deleted_at) : null,
       })),
     };
   }

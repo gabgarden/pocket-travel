@@ -99,6 +99,7 @@ export class SyncManager {
       const { trip: serverRecord } = await apiSyncClient.syncTrip(auth.token, tripId, {
         participants: record.participants,
         expenses: record.expenses,
+        settlements: record.settlements,
       });
       const serverTrip = TripPersistenceMapper.toDomain(serverRecord);
       await this.repo.save(serverTrip);

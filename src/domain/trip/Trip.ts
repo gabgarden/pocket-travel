@@ -3,6 +3,7 @@ import { NotFoundError, ValidationError } from '../shared/DomainError.ts';
 import { Money } from '../shared/Money.ts';
 import { Expense } from './Expense.ts';
 import { Participant } from './Participant.ts';
+import { Settlement } from './Settlement.ts';
 
 export interface CreateTripProps {
   id: string;
@@ -18,6 +19,7 @@ export interface CreateTripProps {
 
 export interface ReconstituteTripProps extends CreateTripProps {
   expenses: Expense[];
+  settlements?: Settlement[];
   version: number;
 }
 
@@ -31,6 +33,7 @@ export class Trip {
   private _totalBudget: Money;
   private _participants: Participant[];
   private _expenses: Expense[];
+  private _settlements: Settlement[];
   private _version: number;
   private readonly _createdAt: string;
 
@@ -74,12 +77,18 @@ export class Trip {
     this._totalBudget = props.totalBudget;
     this._participants = [...props.participants];
     this._expenses = [];
+    this._settlements = [];
     this._version = props.version;
     this._createdAt = props.createdAt;
 
     for (const expense of props.expenses) {
       this.assertExpenseParticipantsExist(expense);
       this._expenses.push(expense);
+    }
+
+    for (const settlement of props.settlements ?? []) {
+      this.assertSettlementParticipantsExist(settlement);
+      this._settlements.push(settlement);
     }
   }
 
@@ -135,6 +144,14 @@ export class Trip {
   /** Active (non-deleted) expenses used for budget & settlement calculations. */
   get activeExpenses(): readonly Expense[] {
     return this._expenses.filter((e) => !e.isDeleted());
+  }
+
+  get settlements(): readonly Settlement[] {
+    return this._settlements;
+  }
+
+  get activeSettlements(): readonly Settlement[] {
+    return this._settlements.filter((s) => !s.isDeleted());
   }
 
   get version(): number {
@@ -252,6 +269,24 @@ export class Trip {
     return deleted;
   }
 
+  addSettlement(settlement: Settlement): void {
+    this.assertSettlementParticipantsExist(settlement);
+    if (this._settlements.some((s) => s.id === settlement.id)) {
+      throw new ValidationError('Já existe um acerto com este ID.');
+    }
+    this._settlements.push(settlement);
+  }
+
+  softRemoveSettlement(settlementId: string, deletedAtIso: string): Settlement {
+    const index = this._settlements.findIndex((s) => s.id === settlementId);
+    if (index === -1) {
+      throw new NotFoundError(`Acerto não encontrado: ${settlementId}`);
+    }
+    const deleted = this._settlements[index]!.markDeleted(deletedAtIso);
+    this._settlements[index] = deleted;
+    return deleted;
+  }
+
   /**
    * Last-Write-Wins (LWW) merge for offline synchronization.
    */
@@ -292,6 +327,13 @@ export class Trip {
       if (!ids.has(split.participantId)) {
         throw new ValidationError('Um dos participantes da divisão não faz parte desta viagem.');
       }
+    }
+  }
+
+  private assertSettlementParticipantsExist(settlement: Settlement): void {
+    const ids = new Set(this._participants.map((p) => p.id));
+    if (!ids.has(settlement.fromParticipantId) || !ids.has(settlement.toParticipantId)) {
+      throw new ValidationError('Participantes do acerto não fazem parte desta viagem.');
     }
   }
 }

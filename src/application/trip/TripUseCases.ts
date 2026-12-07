@@ -4,6 +4,7 @@ import { Money } from '../../domain/shared/Money.ts';
 import { ExpenseCategory, getCategoryMeta } from '../../domain/trip/Category.ts';
 import { Expense, ExpenseSplit, ExpenseStatus } from '../../domain/trip/Expense.ts';
 import { Participant } from '../../domain/trip/Participant.ts';
+import { Settlement } from '../../domain/trip/Settlement.ts';
 import {
   BudgetSnapshotService,
   TripBudgetSnapshot,
@@ -220,6 +221,64 @@ export class DeleteExpenseUseCase {
   }): Promise<Trip> {
     const trip = await loadTripOrThrow(this.repo, input.tripId, input.expectedVersion);
     trip.softRemoveExpense(input.expenseId, this.clock.nowIso());
+    trip.bumpVersion();
+    await this.repo.save(trip, input.expectedVersion);
+    return trip;
+  }
+}
+
+export interface RecordSettlementInput {
+  tripId: string;
+  expectedVersion: number;
+  fromParticipantId: string;
+  toParticipantId: string;
+  amountBrl: number;
+  date: IsoDate;
+  relatedExpenseId?: string | null;
+  note?: string;
+  createdByParticipantId?: string;
+}
+
+export class RecordSettlementUseCase {
+  constructor(
+    private readonly repo: TripRepository,
+    private readonly nextId: IdGenerator,
+    private readonly clock: Clock
+  ) {}
+
+  async execute(input: RecordSettlementInput): Promise<Trip> {
+    const trip = await loadTripOrThrow(this.repo, input.tripId, input.expectedVersion);
+    const settlement = Settlement.create({
+      id: this.nextId(),
+      fromParticipantId: input.fromParticipantId,
+      toParticipantId: input.toParticipantId,
+      amount: Money.fromBrl(input.amountBrl),
+      date: input.date,
+      relatedExpenseId: input.relatedExpenseId,
+      note: input.note,
+      createdByParticipantId: input.createdByParticipantId ?? input.toParticipantId,
+      updatedAt: this.clock.nowIso(),
+    });
+    trip.addSettlement(settlement);
+    trip.bumpVersion();
+    await this.repo.save(trip, input.expectedVersion);
+    return trip;
+  }
+}
+
+export class DeleteSettlementUseCase {
+  constructor(
+    private readonly repo: TripRepository,
+    private readonly clock: Clock
+  ) {}
+
+  async execute(input: {
+    tripId: string;
+    settlementId: string;
+    expectedVersion: number;
+  }): Promise<Trip> {
+    const trip = await loadTripOrThrow(this.repo, input.tripId, input.expectedVersion);
+    trip.softRemoveSettlement(input.settlementId, this.clock.nowIso());
     trip.bumpVersion();
     await this.repo.save(trip, input.expectedVersion);
     return trip;

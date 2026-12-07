@@ -2,6 +2,7 @@ import { Money } from '../../domain/shared/Money.ts';
 import { ExpenseCategory } from '../../domain/trip/Category.ts';
 import { Expense, ExpenseStatus } from '../../domain/trip/Expense.ts';
 import { Participant, ParticipantRole } from '../../domain/trip/Participant.ts';
+import { Settlement } from '../../domain/trip/Settlement.ts';
 import { Trip } from '../../domain/trip/Trip.ts';
 
 export interface PersistedExpenseSplit {
@@ -20,6 +21,19 @@ export interface PersistedExpense {
   splits: PersistedExpenseSplit[];
   status?: ExpenseStatus;
   note: string;
+  updatedAt?: string;
+  deletedAt?: string | null;
+}
+
+export interface PersistedSettlement {
+  id: string;
+  fromParticipantId: string;
+  toParticipantId: string;
+  amountCents: number;
+  date: string;
+  relatedExpenseId?: string | null;
+  note: string;
+  createdByParticipantId?: string;
   updatedAt?: string;
   deletedAt?: string | null;
 }
@@ -43,6 +57,7 @@ export interface PersistedTripRecord {
   totalBudgetCents: number;
   participants: PersistedParticipant[];
   expenses: PersistedExpense[];
+  settlements?: PersistedSettlement[];
   version: number;
   createdAt: string;
 }
@@ -82,6 +97,18 @@ export class TripPersistenceMapper {
         updatedAt: e.updatedAt,
         deletedAt: e.deletedAt,
       })),
+      settlements: trip.settlements.map((s) => ({
+        id: s.id,
+        fromParticipantId: s.fromParticipantId,
+        toParticipantId: s.toParticipantId,
+        amountCents: s.amount.cents,
+        date: s.date,
+        relatedExpenseId: s.relatedExpenseId,
+        note: s.note,
+        createdByParticipantId: s.createdByParticipantId,
+        updatedAt: s.updatedAt,
+        deletedAt: s.deletedAt,
+      })),
       version: trip.version,
       createdAt: trip.createdAt,
     };
@@ -118,6 +145,21 @@ export class TripPersistenceMapper {
       })
     );
 
+    const settlements = (record.settlements ?? []).map((s) =>
+      Settlement.reconstitute({
+        id: s.id,
+        fromParticipantId: s.fromParticipantId,
+        toParticipantId: s.toParticipantId,
+        amount: Money.fromCents(s.amountCents),
+        date: s.date,
+        relatedExpenseId: s.relatedExpenseId ?? null,
+        note: s.note,
+        createdByParticipantId: s.createdByParticipantId ?? s.toParticipantId,
+        updatedAt: s.updatedAt,
+        deletedAt: s.deletedAt ?? null,
+      })
+    );
+
     return Trip.reconstitute({
       id: record.id,
       inviteCode: record.inviteCode,
@@ -128,6 +170,7 @@ export class TripPersistenceMapper {
       totalBudget: Money.fromCents(record.totalBudgetCents),
       participants,
       expenses,
+      settlements,
       version: record.version,
       createdAt: record.createdAt,
     });
