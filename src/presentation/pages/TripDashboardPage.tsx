@@ -18,6 +18,8 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { Expense, ExpenseStatus } from '../../domain/trip/Expense.ts';
+import { getCategoryMeta } from '../../domain/trip/Category.ts';
+import { Money } from '../../domain/shared/Money.ts';
 import { SettlementTransfer } from '../../domain/trip/services/DebtSettlementService.ts';
 import { CategoryBadge } from '../components/trip/CategoryBadge.tsx';
 import { ExpenseFormModal } from '../components/trip/ExpenseFormModal.tsx';
@@ -77,6 +79,7 @@ export function TripDashboardPage({
   const [confirmPlannedMode, setConfirmPlannedMode] = useState(false);
   const [expandedTransferKey, setExpandedTransferKey] = useState<string | null>(null);
   const [settlingTransfer, setSettlingTransfer] = useState<SettlementTransfer | null>(null);
+  const [groupBy, setGroupBy] = useState<'date' | 'category'>('date');
   const [newPersonName, setNewPersonName] = useState('');
 
   // Edit trip & personal budget state
@@ -137,6 +140,31 @@ export function TripDashboardPage({
     .sort((a, b) => (a.date < b.date ? 1 : -1));
 
   const plannedExpenses = visibleExpenses.filter((e) => e.isPlanned());
+
+  const groupedExpenses = (() => {
+    const groups = new Map<string, { key: string; label: string; totalCents: number; items: Expense[] }>();
+    for (const exp of visibleExpenses) {
+      const key = groupBy === 'date' ? exp.date : exp.category;
+      const label =
+        groupBy === 'date' ? formatBrDate(exp.date) : getCategoryMeta(exp.category).label;
+      const existing = groups.get(key);
+      const itemValueCents =
+        viewScope === 'me' && session?.participantId
+          ? exp.getShareForParticipant(session.participantId).cents
+          : exp.amount.cents;
+
+      if (existing) {
+        existing.items.push(exp);
+        existing.totalCents += itemValueCents;
+      } else {
+        groups.set(key, { key, label, totalCents: itemValueCents, items: [exp] });
+      }
+    }
+    const list = Array.from(groups.values());
+    return groupBy === 'category'
+      ? list.sort((a, b) => b.totalCents - a.totalCents)
+      : list;
+  })();
 
   const handleSaveExpense = async (payload: {
     expenseId?: string;
@@ -527,118 +555,157 @@ export function TripDashboardPage({
             </AppCard>
           )}
 
-          <div className="space-y-2.5">
-            <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-              Lançamentos ({visibleExpenses.length})
-            </h2>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between px-1">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Lançamentos ({visibleExpenses.length})
+              </h2>
+              {visibleExpenses.length > 0 && (
+                <div className="flex gap-1 rounded-xl border border-zinc-200 bg-white p-0.5 text-[11px] dark:border-zinc-800 dark:bg-zinc-900">
+                  <button
+                    type="button"
+                    onClick={() => setGroupBy('date')}
+                    className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                      groupBy === 'date'
+                        ? 'bg-pink-500 text-white'
+                        : 'text-zinc-500 dark:text-zinc-400'
+                    }`}
+                  >
+                    Por Data
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGroupBy('category')}
+                    className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                      groupBy === 'category'
+                        ? 'bg-pink-500 text-white'
+                        : 'text-zinc-500 dark:text-zinc-400'
+                    }`}
+                  >
+                    Por Categoria
+                  </button>
+                </div>
+              )}
+            </div>
+
             {visibleExpenses.length === 0 ? (
               <AppCard className="py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
                 Nenhum gasto lançado.
               </AppCard>
             ) : (
-              visibleExpenses.map((expense) => {
-                const myShare = session?.participantId
-                  ? expense.getShareForParticipant(session.participantId)
-                  : null;
-                const isShared = expense.isSharedWithGroup();
-                const isFromOthersSplit =
-                  viewScope === 'me' &&
-                  Boolean(session?.participantId) &&
-                  isShared &&
-                  expense.paidByParticipantId !== session?.participantId;
-                const isMySplit =
-                  viewScope === 'me' &&
-                  Boolean(session?.participantId) &&
-                  isShared &&
-                  expense.paidByParticipantId === session?.participantId;
+              groupedExpenses.map((group) => (
+                <div key={group.key} className="space-y-2">
+                  <div className="flex items-center justify-between px-1 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                    <span>{group.label}</span>
+                    <span>{Money.fromCents(group.totalCents).formatBrl()}</span>
+                  </div>
+                  {group.items.map((expense) => {
+                    const myShare = session?.participantId
+                      ? expense.getShareForParticipant(session.participantId)
+                      : null;
+                    const isShared = expense.isSharedWithGroup();
+                    const isFromOthersSplit =
+                      viewScope === 'me' &&
+                      Boolean(session?.participantId) &&
+                      isShared &&
+                      expense.paidByParticipantId !== session?.participantId;
+                    const isMySplit =
+                      viewScope === 'me' &&
+                      Boolean(session?.participantId) &&
+                      isShared &&
+                      expense.paidByParticipantId === session?.participantId;
 
-                return (
-                  <AppCard
-                    key={expense.id}
-                    className={`p-3.5 ${
-                      isFromOthersSplit
-                        ? 'border-l-4 border-l-pink-500 bg-pink-500/[0.03] dark:bg-pink-500/[0.06]'
-                        : isMySplit
-                          ? 'border-l-4 border-l-zinc-400 dark:border-l-zinc-600'
-                          : ''
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <CategoryBadge category={expense.category} />
-                          {isFromOthersSplit && (
-                            <span className="rounded-full bg-pink-500/15 px-2 py-0.5 text-[10px] font-semibold text-pink-600 dark:text-pink-300">
-                              Raxa • {participantMap.get(expense.paidByParticipantId) ?? 'Grupo'}
-                            </span>
-                          )}
-                          {isMySplit && (
-                            <span className="rounded-full bg-zinc-200/80 px-2 py-0.5 text-[10px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                              Raxa • Você pagou
-                            </span>
-                          )}
-                          {expense.isPlanned() && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-pink-500/10 px-2 py-0.5 text-[10px] font-semibold text-pink-600 dark:text-pink-300">
-                              <Clock className="h-3 w-3" />
-                              Previsto
-                            </span>
-                          )}
-                          <span className="text-xs text-zinc-400">
-                            {formatBrDate(expense.date)}
-                          </span>
-                        </div>
-                        <p className="truncate text-sm font-semibold text-zinc-950 dark:text-zinc-50">
-                          {expense.description}
-                        </p>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                          {isFromOthersSplit
-                            ? `Total da conta: ${expense.amount.formatBrl()}`
-                            : participantMap.get(expense.paidByParticipantId) ?? '—'}
-                          {!isFromOthersSplit &&
-                          expense.splits.length > 1 &&
-                          myShare &&
-                          myShare.isPositive()
-                            ? ` • Sua parte: ${myShare.formatBrl()}`
-                            : ''}
-                          {expense.note ? ` • ${expense.note}` : ''}
-                        </p>
-                      </div>
+                    return (
+                      <AppCard
+                        key={expense.id}
+                        className={`p-3.5 ${
+                          isFromOthersSplit
+                            ? 'border-l-4 border-l-pink-500 bg-pink-500/[0.03] dark:bg-pink-500/[0.06]'
+                            : isMySplit
+                              ? 'border-l-4 border-l-zinc-400 dark:border-l-zinc-600'
+                              : ''
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <CategoryBadge category={expense.category} />
+                              {isFromOthersSplit && (
+                                <span className="rounded-full bg-pink-500/15 px-2 py-0.5 text-[10px] font-semibold text-pink-600 dark:text-pink-300">
+                                  Raxa • {participantMap.get(expense.paidByParticipantId) ?? 'Grupo'}
+                                </span>
+                              )}
+                              {isMySplit && (
+                                <span className="rounded-full bg-zinc-200/80 px-2 py-0.5 text-[10px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                                  Raxa • Você pagou
+                                </span>
+                              )}
+                              {expense.isPlanned() && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-pink-500/10 px-2 py-0.5 text-[10px] font-semibold text-pink-600 dark:text-pink-300">
+                                  <Clock className="h-3 w-3" />
+                                  Previsto
+                                </span>
+                              )}
+                              {groupBy === 'category' && (
+                                <span className="text-xs text-zinc-400">
+                                  {formatBrDate(expense.date)}
+                                </span>
+                              )}
+                            </div>
+                            <p className="truncate text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+                              {expense.description}
+                            </p>
+                            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                              {isFromOthersSplit
+                                ? `Total da conta: ${expense.amount.formatBrl()}`
+                                : participantMap.get(expense.paidByParticipantId) ?? '—'}
+                              {!isFromOthersSplit &&
+                              expense.splits.length > 1 &&
+                              myShare &&
+                              myShare.isPositive()
+                                ? ` • Sua parte: ${myShare.formatBrl()}`
+                                : ''}
+                              {expense.note ? ` • ${expense.note}` : ''}
+                            </p>
+                          </div>
 
-                      <div className="flex flex-col items-end gap-2">
-                        <span className="text-sm font-bold text-zinc-950 dark:text-zinc-50">
-                          {isFromOthersSplit && myShare && myShare.isPositive()
-                            ? myShare.formatBrl()
-                            : expense.amount.formatBrl()}
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => {
-                              setConfirmPlannedMode(false);
-                              setEditingExpense(expense);
-                              setExpenseModalOpen(true);
-                            }}
-                            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-                            aria-label="Editar"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            onClick={() => {
-                              if (window.confirm(`Remover "${expense.description}"?`)) {
-                                void deleteExpense(expense.id);
-                              }
-                            }}
-                            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-rose-500 dark:hover:bg-zinc-800"
-                            aria-label="Remover"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <div className="flex flex-col items-end gap-2">
+                            <span className="text-sm font-bold text-zinc-950 dark:text-zinc-50">
+                              {isFromOthersSplit && myShare && myShare.isPositive()
+                                ? myShare.formatBrl()
+                                : expense.amount.formatBrl()}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                onClick={() => {
+                                  setConfirmPlannedMode(false);
+                                  setEditingExpense(expense);
+                                  setExpenseModalOpen(true);
+                                }}
+                                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                                aria-label="Editar"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                onClick={() => {
+                                  if (window.confirm(`Remover "${expense.description}"?`)) {
+                                    void deleteExpense(expense.id);
+                                  }
+                                }}
+                                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-rose-500 dark:hover:bg-zinc-800"
+                                aria-label="Remover"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    </div>
-                  </AppCard>
-                );
-              })
+                      </AppCard>
+                    );
+                  })}
+                </div>
+              ))
             )}
           </div>
         </div>
