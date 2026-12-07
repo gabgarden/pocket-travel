@@ -833,7 +833,8 @@ export function TripDashboardPage({
                                 className="flex items-center justify-between text-[11px]"
                               >
                                 <span className="truncate pr-2 text-zinc-600 dark:text-zinc-400">
-                                  {formatBrDate(item.date)} • {item.description}
+                                  {item.date ? `${formatBrDate(item.date)} • ` : ''}
+                                  {item.description}
                                 </span>
                                 <span
                                   className={`shrink-0 font-semibold ${

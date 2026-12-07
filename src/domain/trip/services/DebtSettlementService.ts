@@ -14,10 +14,10 @@ export interface ParticipantBalance {
 
 export interface TransferBreakdownItem {
   readonly id: string;
-  readonly date: IsoDate;
+  readonly date: IsoDate | null;
   readonly description: string;
   readonly amount: Money; // positive = from owes to; negative = offset (to owes from or already settled)
-  readonly kind: 'expense_owed' | 'expense_offset' | 'settlement_offset';
+  readonly kind: 'expense_owed' | 'expense_offset' | 'settlement_offset' | 'group_compensation';
 }
 
 export interface SettlementTransfer {
@@ -109,13 +109,27 @@ export class DebtSettlementService {
       const transferCents = Math.min(debtor.amount, creditor.amount);
 
       if (transferCents > 0) {
+        const breakdown = buildPairBreakdown(trip, debtor.id, creditor.id);
+        const directCents = breakdown.reduce((sum, item) => sum + item.amount.cents, 0);
+        const compensationCents = transferCents - directCents;
+
+        if (compensationCents !== 0) {
+          breakdown.push({
+            id: `comp-${debtor.id}-${creditor.id}`,
+            date: null,
+            description: 'Compensação com terceiros no grupo',
+            amount: Money.fromCents(compensationCents),
+            kind: 'group_compensation',
+          });
+        }
+
         transfers.push({
           fromParticipantId: debtor.id,
           fromName: debtor.name,
           toParticipantId: creditor.id,
           toName: creditor.name,
           amount: Money.fromCents(transferCents),
-          breakdown: buildPairBreakdown(trip, debtor.id, creditor.id),
+          breakdown,
         });
       }
 
@@ -189,5 +203,8 @@ function buildPairBreakdown(
     }
   }
 
-  return items.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  return items.sort((a, b) => {
+    if (!a.date || !b.date) return 0;
+    return a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+  });
 }

@@ -56,7 +56,10 @@ describe('DebtSettlementService', () => {
       toParticipantId: 'p1',
     });
     expect(report.transfers[0]?.amount.cents).toBe(15000);
-    expect(report.transfers[0]?.breakdown).toHaveLength(1);
+    expect(report.transfers[0]?.breakdown).toHaveLength(2);
+    expect(
+      report.transfers[0]?.breakdown.reduce((sum, item) => sum + item.amount.cents, 0)
+    ).toBe(15000);
 
     // Partial settlement of R$ 50,00 from Carla (p3) to Ana (p1)
     trip.addSettlement(
@@ -72,6 +75,8 @@ describe('DebtSettlementService', () => {
 
     const afterPartial = DebtSettlementService.calculate(trip);
     expect(afterPartial.transfers[0]?.amount.brl).toBe(100);
-    expect(afterPartial.transfers[0]?.breakdown).toHaveLength(2);
+    expect(
+      afterPartial.transfers[0]?.breakdown.reduce((sum, item) => sum + item.amount.cents, 0)
+    ).toBe(10000);
   });
 });
